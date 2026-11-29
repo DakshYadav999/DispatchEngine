@@ -35,16 +35,18 @@ Do not introduce technologies just to make the project look more advanced. Add t
 ```text
 dispatch-engine/
 ├── src/
-│   ├── geometry.ts
-│   ├── types.ts
-│   ├── assignment.ts
-│   ├── simulation.ts
-│   ├── geometry.test.ts
-│   ├── assignment.test.ts
-│   └── simulation.test.ts
+│   ├── types.ts / geometry.ts / random.ts
+│   ├── scenario.ts / builders.ts
+│   ├── assignment.ts / strategies.ts
+│   ├── simulation.ts / run.ts / metrics.ts
+│   ├── compare.ts / stats.ts
+│   ├── index.ts (strategy comparison script) / diagnose.ts
+│   ├── DECISIONS.md
+│   └── *.test.ts (one test file per module)
+├── README.md
 ├── package.json
 ├── tsconfig.json
-└── PROJECT_CONTEXT.md
+└── PROECT_CONTEXT.md   (this file; the name has a typo and has been left unchanged)
 ```
 
 ## 4. Core Types
@@ -57,6 +59,7 @@ Contains:
 - `id`
 - `location`
 - `status`
+- Optional `idleSince` (the time the driver last became idle)
 
 Driver statuses:
 - `idle`
@@ -71,6 +74,7 @@ Contains:
 - `status`
 - `createdAt`
 - Optional `driverId`
+- Optional `assignedAt`, `pickedUpAt`, `deliveredAt` timestamps
 
 Order statuses:
 
@@ -146,6 +150,32 @@ Combines the simulation phases in this order:
 - A driver completing delivery becomes idle during the movement phase.
 - That driver can only receive another order in the following tick because assignment happens before movement.
 
+### Added after the first simulation tasks
+
+**Strategies — `assignment.ts`, `strategies.ts`**
+- `tick`, `assignOrders` and `runSimulation` take an `AssignmentStrategy`: `(waitingOrders, idleDrivers, time) => { orderId, driverId }[]`.
+- `assignOrders` validates the strategy's answer (unknown order, non-idle driver, duplicate order or driver) and throws on a bad answer.
+- `nearestDriverStrategy` is the default (first come, first served; each order takes the nearest idle driver).
+- `createScoringStrategy({ idleWeight })` scores each driver as distance to pickup minus `idleWeight` times idle time (lower wins; ties go to the earlier driver). The default weight is 0.5.
+- `strategyRegistry` and `getStrategy(id)` expose the strategies by id (`nearest`, `scoring`).
+
+**Seeded randomness and scenarios — `random.ts`, `scenario.ts`, `builders.ts`**
+- `createRng(seed)` (mulberry32), `randomInt`, `randomPoint`.
+- `generateScenario(config)` builds drivers and orders from a seed, using separate random streams for drivers and orders.
+- `createEmptyState`, `addDriver`, `addOrder` build scenarios by hand and validate their input.
+
+**Running and measuring — `run.ts`, `metrics.ts`**
+- `runSimulation(initial, { maxTicks, driverSpeed, strategy })` returns the full state history, the final state and a `completed` flag.
+- `computeMetrics(result)` returns order counts, average assignment delay, time to pickup and delivery time, worst delivery time and driver utilization.
+
+**Comparison — `compare.ts`, `index.ts`**
+- `compareStrategies` runs every strategy on the same seeded scenarios and summarizes each metric (mean, sample standard deviation, min, max), with a better/worse/same count against the first strategy.
+- `formatComparisonTable` prints the result; `index.ts` runs it for a normal-load and a demand-spike scenario over 50 seeds.
+
+**Present but not wired in**
+- `stats.ts` (`percentile`, `populationStdDev`, `jainIndex`) is not used by the metrics or comparison code and has no tests yet.
+- `diagnose.ts` is a one-off diagnostic script.
+
 ## 6. Engineering Decisions and Concepts Learned
 
 - The simulation engine uses TypeScript and is kept separate from the frontend.
@@ -166,19 +196,25 @@ Combines the simulation phases in this order:
 
 ## 7. Current Progress
 
-| Task | Status |
+| Area | Status |
 |---|---|
 | Project setup and TypeScript configuration | Complete |
-| Geometry and distance calculation | Complete |
-| Core types | Complete |
-| Nearest eligible driver assignment | Complete |
-| Simulation state and initial tick logic | Complete |
-| `moveToward()` and geometry tests | Complete |
-| Delivery lifecycle and movement integration | Complete |
+| Geometry, core types, nearest-driver assignment | Complete |
+| Tick, order lifecycle and driver movement | Complete |
+| Seeded random generator, scenarios and builders | Complete |
+| `runSimulation` with history and invariant tests | Complete |
+| Order timestamps and `computeMetrics` | Complete |
+| Pluggable strategies with validation | Complete |
+| Scoring strategy (distance and idle time) and registry | Complete |
+| Strategy comparison harness over many seeds | Implemented for two fixed scenarios |
+| Percentile and fairness statistics (`stats.ts`) | Written, not yet used or tested |
+| Global matching strategy | Not started |
+| Offline drivers, reassignment, cancellation | Not started |
+| Visualization, backend, persistence | Not started |
 
-**Task 7 is complete.** The simulation can now handle the full order journey from assignment through pickup and delivery, including driver reuse.
+Verified at the time of this update: `npm test` passes (112 tests in 10 files) and `npm run typecheck` is clean.
 
-The test suite and TypeScript typecheck have been run successfully.
+In the current comparison the scoring strategy performs essentially the same as nearest-driver (see the README for the numbers and the explanation). Do not describe it as an improvement.
 
 ## 8. Roadmap
 
@@ -186,14 +222,8 @@ The broader project direction is:
 
 1. Finish the core simulation engine.
 2. Build a visual 2D simulation showing drivers, orders, pickups, dropoffs, and movement.
-3. Add useful simulation metrics:
-   - Average delivery time
-   - Average pickup waiting time
-   - Driver utilization
-   - Unassigned orders
-   - Total distance travelled
-   - Driver workload distribution
-4. Compare the current greedy assignment strategy with a more advanced matching strategy.
+3. Add useful simulation metrics. Done: average delivery time, average pickup time, assignment delay, worst delivery time, unassigned orders and driver utilization. Not done: total distance travelled and driver workload distribution.
+4. Add a global matching strategy and compare it with the existing greedy and scoring strategies.
 5. Test different scenarios, including peak demand and limited driver availability.
 6. Add backend APIs and persistence.
 7. Explore meaningful extensions such as demand-aware driver repositioning or dynamic batching when the core system is ready.
@@ -208,7 +238,7 @@ Follow the next task instructions before adding new functionality. Do not jump a
 - Assignment is greedy and does not guarantee globally optimal matching.
 - Does not currently model real traffic, GPS accuracy, or real-world ETA predictions.
 - An order assigned to a driver who no longer exists or goes offline during delivery can remain stuck indefinitely.
-- Driver reassignment and order cancellation for these situations are not implemented yet. This is planned for Task 15.
+- Driver reassignment and order cancellation for these situations are not implemented yet. This is not planned in detail yet.
 These are intentional simplifications for the current stage.
 
 ## 10. Development Principles
@@ -222,4 +252,4 @@ These are intentional simplifications for the current stage.
 - Prefer measurable improvements over adding technologies for appearance.
 - Keep the simulation engine independent of the UI.
 
-**Immediate next step:** Continue with the next task in the agreed Claude-guided roadmap, without expanding the scope prematurely.
+**Immediate next step:** decide how to handle the global matching strategy and richer comparison scenarios, without expanding the scope prematurely.
