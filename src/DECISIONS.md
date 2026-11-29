@@ -1,4 +1,4 @@
-# DispatchLab: Design Decisions (Tasks 1-12)
+# DispatchLab: Design Decisions (Tasks 1-12, plus a status note below)
 
 Format for each decision: what we chose, why, what else we could have done, and a one-line interview answer.
 Tip: rewrite a few of these in your own words. That is what makes them yours.
@@ -205,11 +205,25 @@ Tip: rewrite a few of these in your own words. That is what makes them yours.
 
 ---
 
+## Work after Task 12 (what the code now contains)
+
+Written from the current source, not as new design discussion.
+
+- **Scoring strategy.** `createScoringStrategy` scores each driver as distance to pickup minus `idleWeight` times idle time and picks the lowest; ties go to the earlier driver. `idleWeight` must be a finite number >= 0. Drivers get an `idleSince` timestamp when they finish a delivery, and a driver with no `idleSince` counts as idle since time 0.
+- **Strategy registry.** `strategyRegistry` lists the strategies (`nearest`, `scoring`) with an id, label and description, and `getStrategy(id)` looks one up.
+- **Comparison harness.** `compareStrategies` generates one scenario per seed and runs every strategy on it, so strategies are always compared on identical inputs. The first strategy is the baseline. Results are summarized as mean, sample standard deviation, min and max, plus better/worse/same counts against the baseline.
+- **Statistics helpers.** `stats.ts` has `percentile` (nearest-rank), `populationStdDev` and `jainIndex`. They are not yet used by the metrics or comparison code and have no tests.
+- **Measured result.** In the two scenarios in `index.ts` (50 seeds, 6 drivers, 40 orders), the scoring strategy performs essentially the same as nearest-driver. `diagnose.ts` shows that few dispatch decisions have two or more idle drivers to choose between, so the strategy rarely gets a real choice.
+
+---
+
 ## Roadmap from here
 
-1. Task 13: a smarter scoring strategy and a global matching strategy.
-2. Task 14: compare all strategies on the same seeds, across many seeds, in a results table.
-3. Convert to a small monorepo, then the web page with a canvas replay.
-4. Express and PostgreSQL to save runs.
-5. Deployment and a README with measured results.
+Done since this list was first written: the scoring strategy, the strategy registry and a comparison across many seeds.
 
+1. A global matching strategy (not started).
+2. Handling offline drivers, reassignment and cancellation (not started).
+3. Richer comparison scenarios, and using the percentile and fairness helpers (not started).
+4. Convert to a small monorepo, then a web page with a canvas replay.
+5. Express and PostgreSQL to save runs.
+6. Deployment and a README with measured results (the README now has measured results for the current scenarios).
