@@ -92,3 +92,57 @@ describe("computeMetrics", () => {
         expect(m.driverUtilization!).toBeLessThanOrEqual(1);
     });
 });
+describe("computeMetrics: tail, completion and fairness", () => {
+    it("measures a single journey", () => {
+        let s = createEmptyState();
+        s = addDriver(s, { id: "d1", location: { x: 0, y: 0 } });
+        s = addOrder(s, { id: "o1", pickup: { x: 3, y: 0 }, dropoff: { x: 3, y: 4 } });
+        const m = computeMetrics(runSimulation(s, { maxTicks: 100 }));
+
+        expect(m.p95DeliveryTime).toBe(7);
+        expect(m.completionRate).toBe(1);
+        expect(m.oldestUnfinishedAge).toBeNull();
+        expect(m.workloadStdDev).toBeCloseTo(0);
+        expect(m.driverFairness).toBeCloseTo(1);
+    });
+
+    it("sees unfair workload when one of two drivers does everything", () => {
+        let s = createEmptyState();
+        s = addDriver(s, { id: "d1", location: { x: 0, y: 0 } });
+        s = addDriver(s, { id: "d2", location: { x: 20, y: 20 } });
+        s = addOrder(s, { id: "o1", pickup: { x: 3, y: 0 }, dropoff: { x: 3, y: 4 } });
+        const m = computeMetrics(runSimulation(s, { maxTicks: 100 }));
+
+        // busy fractions are [6/7, 0]
+        expect(m.workloadStdDev).toBeCloseTo(3 / 7);
+        expect(m.driverFairness).toBeCloseTo(0.5);
+    });
+
+    it("takes p95 of two orders sharing a driver", () => {
+        let s = createEmptyState();
+        s = addDriver(s, { id: "d1", location: { x: 0, y: 0 } });
+        s = addOrder(s, { id: "o1", pickup: { x: 3, y: 0 }, dropoff: { x: 3, y: 4 } });
+        s = addOrder(s, { id: "o2", pickup: { x: 3, y: 4 }, dropoff: { x: 3, y: 6 } });
+        const m = computeMetrics(runSimulation(s, { maxTicks: 100 }));
+        expect(m.p95DeliveryTime).toBe(10); // delivery times are 7 and 10
+    });
+
+    it("reports zero completion and the oldest waiting age when nothing can be delivered", () => {
+        let s = createEmptyState();
+        s = addOrder(s, { id: "o1", pickup: { x: 1, y: 1 }, dropoff: { x: 2, y: 2 } });
+        const m = computeMetrics(runSimulation(s, { maxTicks: 5 }));
+
+        expect(m.completionRate).toBe(0);
+        expect(m.p95DeliveryTime).toBeNull();
+        expect(m.oldestUnfinishedAge).toBe(5);
+        expect(m.driverFairness).toBeNull();
+    });
+
+    it("does not count orders that have not arrived yet as waiting", () => {
+        let s = createEmptyState();
+        s = addDriver(s, { id: "d1", location: { x: 0, y: 0 } });
+        s = addOrder(s, { id: "late", pickup: { x: 1, y: 1 }, dropoff: { x: 2, y: 2 }, createdAt: 10 });
+        const m = computeMetrics(runSimulation(s, { maxTicks: 5 }));
+        expect(m.oldestUnfinishedAge).toBeNull();
+    });
+});

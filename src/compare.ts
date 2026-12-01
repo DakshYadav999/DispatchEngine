@@ -36,7 +36,10 @@ export type StrategyReport = {
     avgAssignmentDelay: Summary | null;
     avgTimeToPickup: Summary | null;
     avgDeliveryTime: Summary | null;
+    p95DeliveryTime: Summary | null;
+    completionRate: Summary | null;
     driverUtilization: Summary | null;
+    driverFairness: Summary | null;
     worstDeliveryTime: number | null;
     vsBaseline: VsBaseline | null; // null for the baseline itself (the first strategy)
 };
@@ -111,7 +114,10 @@ export function compareStrategies(options: ComparisonOptions): StrategyReport[] 
             avgAssignmentDelay: summarize(collect(list, (m) => m.avgAssignmentDelay)),
             avgTimeToPickup: summarize(collect(list, (m) => m.avgTimeToPickup)),
             avgDeliveryTime: summarize(collect(list, (m) => m.avgDeliveryTime)),
+            p95DeliveryTime: summarize(collect(list, (m) => m.p95DeliveryTime)),
+            completionRate: summarize(collect(list, (m) => m.completionRate)),
             driverUtilization: summarize(collect(list, (m) => m.driverUtilization)),
+            driverFairness: summarize(collect(list, (m) => m.driverFairness)),
             worstDeliveryTime: worst.length === 0 ? null : Math.max(...worst),
             vsBaseline
         };
@@ -119,26 +125,34 @@ export function compareStrategies(options: ComparisonOptions): StrategyReport[] 
 }
 
 export function formatComparisonTable(reports: StrategyReport[]): string {
-    const fmt = (s: Summary | null): string =>
+    const withSpread = (s: Summary | null): string =>
         s === null ? "n/a" : `${s.mean.toFixed(2)} ±${s.stdDev.toFixed(2)}`;
+    const plain = (s: Summary | null): string =>
+        s === null ? "n/a" : s.mean.toFixed(2);
+    const percent = (s: Summary | null): string =>
+        s === null ? "n/a" : `${(s.mean * 100).toFixed(1)}%`;
 
     const header = [
         "Strategy",
         "Avg delivery",
-        "Avg pickup",
+        "p95 delivery",
         "Avg assign delay",
         "Utilization",
+        "Fairness",
+        "Completed",
         "Worst",
-        "Unfinished",
+        "Unfinished runs",
         "vs baseline (better/worse/same)"
     ];
 
     const rows = reports.map((r) => [
         r.label,
-        fmt(r.avgDeliveryTime),
-        fmt(r.avgTimeToPickup),
-        fmt(r.avgAssignmentDelay),
-        fmt(r.driverUtilization),
+        withSpread(r.avgDeliveryTime),
+        withSpread(r.p95DeliveryTime),
+        withSpread(r.avgAssignmentDelay),
+        withSpread(r.driverUtilization),
+        plain(r.driverFairness),
+        percent(r.completionRate),
         r.worstDeliveryTime === null ? "n/a" : String(r.worstDeliveryTime),
         `${r.incompleteRuns}/${r.runs}`,
         r.vsBaseline === null

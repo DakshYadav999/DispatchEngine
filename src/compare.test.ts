@@ -76,3 +76,21 @@ describe("formatComparisonTable", () => {
         expect(table).toContain("(baseline)");
     });
 });
+
+describe("compareStrategies: new summaries", () => {
+    it("reports tail, completion and fairness", () => {
+        const [report] = compareStrategies({ baseConfig, seeds, strategies: strategyRegistry, maxTicks: 1000 });
+        expect(report!.p95DeliveryTime!.mean).toBeGreaterThan(0);
+        expect(report!.completionRate!.mean).toBeCloseTo(1);
+        expect(report!.driverFairness!.mean).toBeGreaterThan(0);
+        expect(report!.driverFairness!.mean).toBeLessThanOrEqual(1);
+    });
+
+    it("prints the new columns", () => {
+        const reports = compareStrategies({ baseConfig, seeds, strategies: strategyRegistry, maxTicks: 1000 });
+        const table = formatComparisonTable(reports);
+        expect(table).toContain("p95 delivery");
+        expect(table).toContain("Fairness");
+        expect(table).toContain("Completed");
+    });
+});
