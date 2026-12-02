@@ -146,3 +146,38 @@ describe("computeMetrics: tail, completion and fairness", () => {
         expect(m.oldestUnfinishedAge).toBeNull();
     });
 });
+describe("computeMetrics: prep time", () => {
+    it("measures driver waiting when the driver arrives before the food", () => {
+        let s = createEmptyState();
+        s = addDriver(s, { id: "d1", location: { x: 0, y: 0 } });
+        s = addOrder(s, { id: "o1", pickup: { x: 3, y: 0 }, dropoff: { x: 3, y: 4 }, readyAt: 6 });
+        const m = computeMetrics(runSimulation(s, { maxTicks: 100 }));
+
+        // arrives at 3, food ready at 6, picked up at 6, delivered at 10
+        expect(m.avgTimeToPickup).toBe(6);
+        expect(m.avgDriverWaitAtPickup).toBe(3);
+        expect(m.avgFoodWait).toBe(0);
+        expect(m.avgDeliveryTime).toBe(10);
+    });
+
+    it("measures food waiting when the driver arrives after the food", () => {
+        let s = createEmptyState();
+        s = addDriver(s, { id: "d1", location: { x: 0, y: 0 } });
+        s = addOrder(s, { id: "o1", pickup: { x: 3, y: 0 }, dropoff: { x: 3, y: 4 }, readyAt: 1 });
+        const m = computeMetrics(runSimulation(s, { maxTicks: 100 }));
+
+        // food ready at 1, driver arrives and picks up at 3, delivered at 7
+        expect(m.avgDriverWaitAtPickup).toBe(0);
+        expect(m.avgFoodWait).toBe(2);
+        expect(m.avgDeliveryTime).toBe(7);
+    });
+
+    it("reports unknown food wait when no order has a ready time", () => {
+        let s = createEmptyState();
+        s = addDriver(s, { id: "d1", location: { x: 0, y: 0 } });
+        s = addOrder(s, { id: "o1", pickup: { x: 3, y: 0 }, dropoff: { x: 3, y: 4 } });
+        const m = computeMetrics(runSimulation(s, { maxTicks: 100 }));
+        expect(m.avgFoodWait).toBeNull();
+        expect(m.avgDriverWaitAtPickup).toBe(0);
+    });
+});

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { generateScenario, type ScenarioConfig } from "./scenario.js";
-
+import type { Order } from "./types.js";
 const config: ScenarioConfig = {
     seed: 42, width: 20, height: 20, driverCount: 5, orderCount: 12, duration: 30
 };
@@ -64,5 +64,61 @@ describe("generateScenario", () => {
         expect(() => generateScenario({ ...config, driverCount: -1 })).toThrow();
         expect(() => generateScenario({ ...config, orderCount: 1.5 })).toThrow();
         expect(() => generateScenario({ ...config, duration: 0 })).toThrow();
+    });
+});
+describe("generateScenario with prep times", () => {
+    const prep = { minPrep: 5, maxPrep: 15, predictionNoise: 3, predictionBias: 0 };
+    const strip = (o: Order): Order => {
+        const copy: Order = { ...o };
+        delete copy.readyAt;
+        delete copy.predictedReadyAt;
+        return copy;
+    };
+
+    it("adds no prep fields when prep is not configured", () => {
+        const s = generateScenario(config);
+        expect(s.orders.every((o) => o.readyAt === undefined && o.predictedReadyAt === undefined)).toBe(true);
+    });
+
+    it("leaves drivers and every other order field exactly as they were", () => {
+        const plain = generateScenario(config);
+        const withPrep = generateScenario({ ...config, prep });
+        expect(withPrep.drivers).toEqual(plain.drivers);
+        expect(withPrep.orders.map(strip)).toEqual(plain.orders);
+    });
+
+    it("is reproducible", () => {
+        expect(generateScenario({ ...config, prep })).toEqual(generateScenario({ ...config, prep }));
+    });
+
+    it("keeps prep time inside the range and predictions close to the truth", () => {
+        const s = generateScenario({ ...config, orderCount: 200, prep });
+        for (const o of s.orders) {
+            const prepTime = o.readyAt! - o.createdAt;
+            expect(prepTime).toBeGreaterThanOrEqual(5);
+            expect(prepTime).toBeLessThanOrEqual(15);
+            expect(Math.abs(o.predictedReadyAt! - o.readyAt!)).toBeLessThanOrEqual(3);
+            expect(o.predictedReadyAt!).toBeGreaterThanOrEqual(o.createdAt);
+        }
+    });
+
+    it("applies the bias to every prediction", () => {
+        const s = generateScenario({
+            ...config, prep: { minPrep: 5, maxPrep: 15, predictionNoise: 0, predictionBias: -4 }
+        });
+        expect(s.orders.every((o) => o.predictedReadyAt === o.readyAt! - 4)).toBe(true);
+    });
+
+    it("changing the noise never changes the true ready times", () => {
+        const a = generateScenario({ ...config, prep: { ...prep, predictionNoise: 0 } });
+        const b = generateScenario({ ...config, prep: { ...prep, predictionNoise: 5 } });
+        expect(b.orders.map((o) => o.readyAt)).toEqual(a.orders.map((o) => o.readyAt));
+    });
+
+    it("rejects invalid prep settings", () => {
+        expect(() => generateScenario({ ...config, prep: { ...prep, minPrep: 20 } })).toThrow();
+        expect(() => generateScenario({ ...config, prep: { ...prep, predictionNoise: -1 } })).toThrow();
+        expect(() => generateScenario({ ...config, prep: { ...prep, maxPrep: 7.5 } })).toThrow();
+        expect(() => generateScenario({ ...config, prep: { ...prep, predictionBias: 0.5 } })).toThrow();
     });
 });

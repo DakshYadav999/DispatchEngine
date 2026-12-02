@@ -67,3 +67,20 @@ describe("manual and random mix", () => {
         expect(s.orders[0]!.status).not.toBe("created");
     });
 });
+describe("addOrder with prep times", () => {
+    it("stores readyAt and predictedReadyAt when given", () => {
+        const s = addOrder(createEmptyState(), {
+            id: "o1", pickup: { x: 0, y: 0 }, dropoff: { x: 1, y: 1 }, readyAt: 8, predictedReadyAt: 6
+        });
+        expect(s.orders[0]!.readyAt).toBe(8);
+        expect(s.orders[0]!.predictedReadyAt).toBe(6);
+    });
+
+    it("omits them when not given, and rejects times before createdAt", () => {
+        const plain = addOrder(createEmptyState(), { id: "o1", pickup: { x: 0, y: 0 }, dropoff: { x: 1, y: 1 } });
+        expect("readyAt" in plain.orders[0]!).toBe(false);
+        expect(() => addOrder(createEmptyState(), {
+            id: "o2", pickup: { x: 0, y: 0 }, dropoff: { x: 1, y: 1 }, createdAt: 5, readyAt: 3
+        })).toThrow();
+    });
+});

@@ -1,6 +1,13 @@
 import { createRng, randomInt, randomPoint } from "./random.js";
 import type { Driver, Order, SimulationState } from "./types.js";
 
+export type PrepConfig = {
+    minPrep: number;          // shortest prep time in ticks
+    maxPrep: number;          // longest prep time in ticks
+    predictionNoise: number;  // prediction error is a whole number from -noise to +noise
+    predictionBias: number;   // added to every prediction (negative = too optimistic)
+};
+
 export type ScenarioConfig = {
     seed: number;
     width: number;
@@ -8,6 +15,7 @@ export type ScenarioConfig = {
     driverCount: number;
     orderCount: number;
     duration: number; // orders appear at times 0 .. duration - 1
+    prep?: PrepConfig;
 };
 
 type Rng = () => number;
@@ -15,6 +23,18 @@ type Rng = () => number;
 function assertWholeNumber(name: string, value: number): void {
     if (!Number.isInteger(value) || value < 0) {
         throw new RangeError(`${name} must be a whole number >= 0, got ${value}`);
+    }
+}
+
+function assertPrep(prep: PrepConfig): void {
+    assertWholeNumber("minPrep", prep.minPrep);
+    assertWholeNumber("maxPrep", prep.maxPrep);
+    assertWholeNumber("predictionNoise", prep.predictionNoise);
+    if (!Number.isInteger(prep.predictionBias)) {
+        throw new RangeError(`predictionBias must be a whole number, got ${prep.predictionBias}`);
+    }
+    if (prep.minPrep > prep.maxPrep) {
+        throw new RangeError("minPrep must be <= maxPrep");
     }
 }
 
@@ -33,7 +53,12 @@ export function generateDrivers(
 }
 
 export function generateOrders(
-    rng: Rng, count: number, width: number, height: number, duration: number
+    rng: Rng,
+    count: number,
+    width: number,
+    height: number,
+    duration: number,
+    prep?: { config: PrepConfig; rng: Rng }
 ): Order[] {
     const orders: Order[] = [];
     for (let i = 0; i < count; i++) {
@@ -41,13 +66,32 @@ export function generateOrders(
         const pickup = randomPoint(rng, width, height);
         const dropoff = randomPoint(rng, width, height);
         const createdAt = randomInt(rng, 0, duration - 1);
-        orders.push({
+
+        const order: Order = {
             id: `order-${i + 1}`,
             pickup,
             dropoff,
             status: "created",
             createdAt
-        });
+        };
+
+        if (prep !== undefined) {
+            // Exactly two draws per order from the prep stream, whatever the settings,
+            // so changing the noise never changes the true prep times.
+            const prepTicks = randomInt(prep.rng, prep.config.minPrep, prep.config.maxPrep);
+            const noise =
+                randomInt(prep.rng, 0, 2 * prep.config.predictionNoise) -
+                prep.config.predictionNoise;
+            const readyAt = createdAt + prepTicks;
+            order.readyAt = readyAt;
+            // A prediction can never be earlier than the order itself.
+            order.predictedReadyAt = Math.max(
+                createdAt,
+                readyAt + prep.config.predictionBias + noise
+            );
+        }
+
+        orders.push(order);
     }
     // assignOrders is first-come-first-served in array order, so sort by arrival.
     // Array.sort is stable, so ties keep generation (id) order.
@@ -55,7 +99,7 @@ export function generateOrders(
 }
 
 export function generateScenario(config: ScenarioConfig): SimulationState {
-    const { seed, width, height, driverCount, orderCount, duration } = config;
+    const { seed, width, height, driverCount, orderCount, duration, prep } = config;
     assertWholeNumber("width", width);
     assertWholeNumber("height", height);
     assertWholeNumber("driverCount", driverCount);
@@ -64,14 +108,23 @@ export function generateScenario(config: ScenarioConfig): SimulationState {
     if (orderCount > 0 && duration < 1) {
         throw new RangeError("duration must be >= 1 when orderCount > 0");
     }
+    if (prep !== undefined) assertPrep(prep);
 
-    // Two independent streams, so changing one count never shifts the other's values.
+    // Three independent streams, so changing one setting never shifts another's values.
     const driverRng = createRng(seed);
     const orderRng = createRng(seed ^ 0x9e3779b9);
+    const prepRng = createRng(seed ^ 0x85ebca6b);
 
     return {
         time: 0,
         drivers: generateDrivers(driverRng, driverCount, width, height),
-        orders: generateOrders(orderRng, orderCount, width, height, duration)
+        orders: generateOrders(
+            orderRng,
+            orderCount,
+            width,
+            height,
+            duration,
+            prep === undefined ? undefined : { config: prep, rng: prepRng }
+        )
     };
 }

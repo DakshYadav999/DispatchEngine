@@ -94,3 +94,16 @@ describe("compareStrategies: new summaries", () => {
         expect(table).toContain("Completed");
     });
 });
+describe("compareStrategies: prep time columns", () => {
+    it("shows driver and food wait only when prep times exist", () => {
+        const prep = { minPrep: 5, maxPrep: 15, predictionNoise: 2, predictionBias: 0 };
+        const withPrep = formatComparisonTable(compareStrategies({
+            baseConfig: { ...baseConfig, prep }, seeds, strategies: strategyRegistry, maxTicks: 1000
+        }));
+        const without = formatComparisonTable(compareStrategies({
+            baseConfig, seeds, strategies: strategyRegistry, maxTicks: 1000
+        }));
+        expect(withPrep).toContain("Food wait");
+        expect(without).not.toContain("Food wait");
+    });
+});

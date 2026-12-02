@@ -21,6 +21,9 @@ export type Order={
     assignedAt?: number;
     pickedUpAt?: number;
     deliveredAt?: number;
+    readyAt?: number;            // true time the food is ready 
+    predictedReadyAt?: number;   // what the platform believes
+    arrivedAtPickupAt?: number;  // when the driver first reached the restaurant
 }
 
 export type SimulationState={

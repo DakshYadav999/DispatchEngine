@@ -42,6 +42,8 @@ export type StrategyReport = {
     driverFairness: Summary | null;
     worstDeliveryTime: number | null;
     vsBaseline: VsBaseline | null; // null for the baseline itself (the first strategy)
+    avgDriverWait: Summary | null;
+    avgFoodWait: Summary | null;
 };
 
 export type ComparisonOptions = {
@@ -119,7 +121,9 @@ export function compareStrategies(options: ComparisonOptions): StrategyReport[] 
             driverUtilization: summarize(collect(list, (m) => m.driverUtilization)),
             driverFairness: summarize(collect(list, (m) => m.driverFairness)),
             worstDeliveryTime: worst.length === 0 ? null : Math.max(...worst),
-            vsBaseline
+            vsBaseline,
+            avgDriverWait: summarize(collect(list, (m) => m.avgDriverWaitAtPickup)),
+            avgFoodWait: summarize(collect(list, (m) => m.avgFoodWait)),
         };
     });
 }
@@ -132,6 +136,8 @@ export function formatComparisonTable(reports: StrategyReport[]): string {
     const percent = (s: Summary | null): string =>
         s === null ? "n/a" : `${(s.mean * 100).toFixed(1)}%`;
 
+    const showPrep = reports.some((r) => r.avgFoodWait !== null);
+
     const header = [
         "Strategy",
         "Avg delivery",
@@ -142,6 +148,7 @@ export function formatComparisonTable(reports: StrategyReport[]): string {
         "Completed",
         "Worst",
         "Unfinished runs",
+        ...(showPrep ? ["Driver wait", "Food wait"] : []),
         "vs baseline (better/worse/same)"
     ];
 
@@ -155,6 +162,7 @@ export function formatComparisonTable(reports: StrategyReport[]): string {
         percent(r.completionRate),
         r.worstDeliveryTime === null ? "n/a" : String(r.worstDeliveryTime),
         `${r.incompleteRuns}/${r.runs}`,
+        ...(showPrep ? [withSpread(r.avgDriverWait), withSpread(r.avgFoodWait)] : []),
         r.vsBaseline === null
             ? "(baseline)"
             : `${r.vsBaseline.better}/${r.vsBaseline.worse}/${r.vsBaseline.same}`

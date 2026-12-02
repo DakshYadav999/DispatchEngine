@@ -20,6 +20,8 @@ export type Metrics = {
     driverFairness: number | null;      // Jain's index of each driver's busy fraction
     ticks: number;
     completed: boolean;
+    avgDriverWaitAtPickup: number | null; // pickedUpAt - arrivedAtPickupAt
+    avgFoodWait: number | null;           // pickedUpAt - readyAt (food waiting for the driver)
 };
 
 // An average of nothing is "unknown", not 0.
@@ -40,6 +42,8 @@ export function computeMetrics(result: RunResult): Metrics {
     const assignmentDelays: number[] = [];
     const pickupTimes: number[] = [];
     const deliveryTimes: number[] = [];
+    const driverWaits: number[] = [];
+    const foodWaits: number[] = [];
 
     for (const order of finalState.orders) {
         if (order.status === "delivered") delivered++;
@@ -64,6 +68,12 @@ export function computeMetrics(result: RunResult): Metrics {
         }
         if (order.deliveredAt !== undefined) {
             deliveryTimes.push(order.deliveredAt - order.createdAt);
+        }
+        if (order.pickedUpAt !== undefined && order.arrivedAtPickupAt !== undefined) {
+            driverWaits.push(order.pickedUpAt - order.arrivedAtPickupAt);
+        }
+        if (order.pickedUpAt !== undefined && order.readyAt !== undefined) {
+            foodWaits.push(order.pickedUpAt - order.readyAt);
         }
     }
 
@@ -109,6 +119,8 @@ export function computeMetrics(result: RunResult): Metrics {
         workloadStdDev: populationStdDev(busyFractions),
         driverFairness: jainIndex(busyFractions),
         ticks: history.length - 1,
-        completed
+        completed,
+        avgDriverWaitAtPickup: mean(driverWaits),
+        avgFoodWait: mean(foodWaits),
     };
 }

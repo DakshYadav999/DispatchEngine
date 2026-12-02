@@ -17,6 +17,13 @@ export function tick(
     };
 }
 
+// Strategies must never see the true ready time, only the prediction.
+function hideTruth(order: Order): Order {
+    const visible: Order = { ...order };
+    delete visible.readyAt;
+    return visible;
+}
+
 export function assignOrders(
     state: SimulationState,
     strategy: AssignmentStrategy = nearestDriverStrategy
@@ -30,7 +37,7 @@ export function assignOrders(
         return { ...state };
     }
 
-    const assignments = strategy(waiting, idle, state.time);
+   const assignments = strategy(waiting.map(hideTruth), idle, state.time);
 
     // Never trust a strategy: check its answer before applying it.
     const waitingIds = new Set(waiting.map((o) => o.id));
@@ -94,24 +101,31 @@ export function advanceDeliveries(
             continue;
         }
 
-        const target = order.status === "assigned"
-            ? order.pickup
-            : order.dropoff;
-
+        const target = order.status === "assigned" ? order.pickup : order.dropoff;
         const newLocation = moveToward(driver.location, target, driverSpeed);
-
-        const arrived =
-            newLocation.x === target.x &&
-            newLocation.y === target.y;
+        const arrived = newLocation.x === target.x && newLocation.y === target.y;
 
         let newOrderStatus: Order["status"] = order.status;
         let newDriverStatus: Driver["status"] = driver.status;
-        let timestamps: { pickedUpAt?: number; deliveredAt?: number } = {};
+        let timestamps: {
+            arrivedAtPickupAt?: number;
+            pickedUpAt?: number;
+            deliveredAt?: number;
+        } = {};
         let idleUpdate: { idleSince?: number } = {};
-        
+
         if (order.status === "assigned" && arrived) {
-            newOrderStatus = "picked_up";
-            timestamps = { pickedUpAt: completionTime };
+            const arrivedAt = order.arrivedAtPickupAt ?? completionTime;
+            const foodReady =
+                order.readyAt === undefined || completionTime >= order.readyAt;
+
+            if (foodReady) {
+                newOrderStatus = "picked_up";
+                timestamps = { arrivedAtPickupAt: arrivedAt, pickedUpAt: completionTime };
+            } else {
+                // Stay "assigned" and keep waiting at the restaurant for the food.
+                timestamps = { arrivedAtPickupAt: arrivedAt };
+            }
         } else if (order.status === "picked_up" && arrived) {
             newOrderStatus = "delivered";
             newDriverStatus = "idle";

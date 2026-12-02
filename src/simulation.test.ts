@@ -555,3 +555,80 @@ describe("assignOrders with custom strategies", () => {
         expect(tick(state, 1, lastDriver).orders[0]!.driverId).toBe("Far");
     });
 });
+describe("prep time", () => {
+    const withReadyAt = (order: Order, readyAt: number): Order => ({ ...order, readyAt });
+
+    it("a driver who arrives early waits at the restaurant until the food is ready", () => {
+        let state = makeState(
+            0,
+            [makeDriver("Omar", 4, 0, "busy")],
+            [withReadyAt(makeOrder("o1", { x: 5, y: 0 }, { x: 10, y: 0 }, "assigned", 0, "Omar"), 5)]
+        );
+
+        state = tick(state, 1); // arrives at time 1, food is not ready
+        expect(state.drivers[0]!.location).toEqual({ x: 5, y: 0 });
+        expect(state.orders[0]!.status).toBe("assigned");
+        expect(state.orders[0]!.arrivedAtPickupAt).toBe(1);
+
+        for (let i = 0; i < 3; i++) state = tick(state, 1); // completion times 2, 3, 4
+        expect(state.orders[0]!.status).toBe("assigned");
+        expect(state.drivers[0]!.status).toBe("busy");
+
+        state = tick(state, 1); // completion time 5 equals readyAt
+        expect(state.orders[0]!.status).toBe("picked_up");
+        expect(state.orders[0]!.pickedUpAt).toBe(5);
+        expect(state.orders[0]!.arrivedAtPickupAt).toBe(1);
+    });
+
+    it("when the food is already ready, pickup happens on arrival", () => {
+        let state = makeState(
+            0,
+            [makeDriver("Omar", 0, 0, "busy")],
+            [withReadyAt(makeOrder("o1", { x: 3, y: 0 }, { x: 3, y: 4 }, "assigned", 0, "Omar"), 1)]
+        );
+        for (let i = 0; i < 3; i++) state = tick(state, 1);
+        expect(state.orders[0]!.status).toBe("picked_up");
+        expect(state.orders[0]!.pickedUpAt).toBe(3);
+        expect(state.orders[0]!.arrivedAtPickupAt).toBe(3);
+    });
+
+    it("an order without a ready time is picked up on arrival, as before", () => {
+        let state = makeState(
+            0,
+            [makeDriver("Omar", 0, 0, "busy")],
+            [makeOrder("o1", { x: 2, y: 0 }, { x: 5, y: 0 }, "assigned", 0, "Omar")]
+        );
+        for (let i = 0; i < 2; i++) state = tick(state, 1);
+        expect(state.orders[0]!.status).toBe("picked_up");
+        expect(state.orders[0]!.pickedUpAt).toBe(state.orders[0]!.arrivedAtPickupAt);
+    });
+
+    it("strategies see the predicted ready time but never the true one", () => {
+        const seen: Order[] = [];
+        const spy: AssignmentStrategy = (orders) => {
+            seen.push(...orders);
+            return [];
+        };
+        const order: Order = {
+            ...makeOrder("o1", { x: 1, y: 1 }, { x: 2, y: 2 }, "created", 0),
+            readyAt: 9,
+            predictedReadyAt: 7
+        };
+        assignOrders(makeState(0, [makeDriver("A", 0, 0, "idle")], [order]), spy);
+
+        expect(seen).toHaveLength(1);
+        expect(seen[0]!.readyAt).toBeUndefined();
+        expect(seen[0]!.predictedReadyAt).toBe(7);
+        expect(order.readyAt).toBe(9); // the original order is untouched
+    });
+
+    it("an assigned order keeps its true ready time inside the state", () => {
+        const order: Order = {
+            ...makeOrder("o1", { x: 1, y: 1 }, { x: 2, y: 2 }, "created", 0),
+            readyAt: 9
+        };
+        const result = assignOrders(makeState(0, [makeDriver("A", 0, 0, "idle")], [order]));
+        expect(result.orders[0]!.status).toBe("assigned");
+        expect(result.orders[0]!.readyAt).toBe(9);
+    });
+});

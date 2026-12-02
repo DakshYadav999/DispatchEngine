@@ -28,9 +28,22 @@ export function addDriver(
     return { ...state, drivers: [...state.drivers, driver] };
 }
 
+function assertNotBefore(name: string, value: number | undefined, createdAt: number): void {
+    if (value !== undefined && (!Number.isInteger(value) || value < createdAt)) {
+        throw new RangeError(`${name} must be a whole number >= createdAt, got ${value}`);
+    }
+}
+
 export function addOrder(
     state: SimulationState,
-    input: { id: string; pickup: Point; dropoff: Point; createdAt?: number }
+    input: {
+        id: string;
+        pickup: Point;
+        dropoff: Point;
+        createdAt?: number;
+        readyAt?: number;
+        predictedReadyAt?: number;
+    }
 ): SimulationState {
     if (state.orders.some((o) => o.id === input.id)) {
         throw new Error(`Duplicate order id: ${input.id}`);
@@ -42,13 +55,19 @@ export function addOrder(
     if (!Number.isInteger(createdAt) || createdAt < 0) {
         throw new RangeError(`createdAt must be a whole number >= 0, got ${createdAt}`);
     }
+    assertNotBefore("readyAt", input.readyAt, createdAt);
+    assertNotBefore("predictedReadyAt", input.predictedReadyAt, createdAt);
 
     const order: Order = {
         id: input.id,
         pickup: { x: input.pickup.x, y: input.pickup.y },
         dropoff: { x: input.dropoff.x, y: input.dropoff.y },
         status: "created",
-        createdAt
+        createdAt,
+        ...(input.readyAt !== undefined ? { readyAt: input.readyAt } : {}),
+        ...(input.predictedReadyAt !== undefined
+            ? { predictedReadyAt: input.predictedReadyAt }
+            : {})
     };
 
     // Keep orders sorted by createdAt (new order goes after existing ones with the same time)
