@@ -1,5 +1,6 @@
 import { distance } from "./geometry.js";
 import {
+    findNearestDriver,
     nearestDriverStrategy,
     type Assignment,
     type AssignmentStrategy
@@ -51,6 +52,47 @@ export type StrategyInfo = {
     strategy: AssignmentStrategy;
 };
 
+export type JitOptions = {
+    buffer: number;        // ticks to dispatch earlier (positive) or later (negative) than the predicted need
+    driverSpeed?: number;  // the speed the dispatcher assumes drivers travel at
+};
+
+// Same nearest-driver choice as the baseline. Only the TIMING differs: an order is held
+// until a driver leaving now would arrive when the food is predicted to be ready.
+export function createJustInTimeStrategy(options: JitOptions): AssignmentStrategy {
+    const { buffer, driverSpeed = 1 } = options;
+    if (!Number.isFinite(buffer)) {
+        throw new RangeError(`buffer must be a finite number, got ${buffer}`);
+    }
+    if (!Number.isFinite(driverSpeed) || driverSpeed <= 0) {
+        throw new RangeError(`driverSpeed must be a number > 0, got ${driverSpeed}`);
+    }
+
+    return (waitingOrders, idleDrivers, time) => {
+        let available = idleDrivers;
+        const assignments: Assignment[] = [];
+
+        for (const order of waitingOrders) {
+            const driver = findNearestDriver(available, order);
+            if (driver === undefined) continue;
+
+            if (order.predictedReadyAt !== undefined) {
+                const travelTime = distance(driver.location, order.pickup) / driverSpeed;
+                const departAt = order.predictedReadyAt - travelTime - buffer;
+                // Too early: hold the order and leave the driver free for other orders.
+                if (time < departAt) continue;
+            }
+
+            assignments.push({ orderId: order.id, driverId: driver.id });
+            available = available.filter((d) => d.id !== driver.id);
+        }
+
+        return assignments;
+    };
+}
+
+export const DEFAULT_JIT_BUFFER = 2; // placeholder until chosen on the tuning seeds
+
 export const strategyRegistry: readonly StrategyInfo[] = [
     {
         id: "nearest",
@@ -63,6 +105,12 @@ export const strategyRegistry: readonly StrategyInfo[] = [
         label: "Distance + idle time",
         description: "Balances pickup distance against how long a driver has been waiting.",
         strategy: createScoringStrategy({ idleWeight: DEFAULT_IDLE_WEIGHT })
+    },
+    {
+        id: "jit",
+        label: "Just-in-time (nearest)",
+        description: "Holds an order until a driver can arrive when the food is predicted to be ready.",
+        strategy: createJustInTimeStrategy({ buffer: DEFAULT_JIT_BUFFER })
     }
 ];
 
