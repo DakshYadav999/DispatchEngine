@@ -21,10 +21,17 @@ export function findNearestDriver(drivers:Driver[],order:Order):Driver | undefin
 
 export type Assignment = { orderId: string; driverId: string };
 
+export type StrategyContext = {
+    // Prediction errors (predictedReadyAt - readyAt) of orders already picked up, oldest first.
+    // A platform can only learn from outcomes that have already happened.
+    predictionErrors: number[];
+};
+
 export type AssignmentStrategy = (
     waitingOrders: Order[],
     idleDrivers: Driver[],
-    time: number
+    time: number,
+    context?: StrategyContext
 ) => Assignment[];
 
 // Greedy: orders in array order (first come, first served), each takes the nearest free driver.

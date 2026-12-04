@@ -632,3 +632,45 @@ describe("prep time", () => {
         expect(result.orders[0]!.readyAt).toBe(9);
     });
 });
+describe("what strategies can learn from", () => {
+    const plain = (id: string, status: Order["status"], driverId?: string): Order =>
+        makeOrder(id, { x: 1, y: 1 }, { x: 2, y: 2 }, status, 0, driverId);
+
+    it("passes the prediction errors of picked-up orders, oldest pickup first", () => {
+        let received: number[] | undefined;
+        const spy: AssignmentStrategy = (_orders, _drivers, _time, context) => {
+            received = context?.predictionErrors;
+            return [];
+        };
+
+        const delivered: Order = { ...plain("a", "delivered", "A"), readyAt: 8, predictedReadyAt: 10, pickedUpAt: 7 };   // error +2
+        const pickedUp: Order = { ...plain("b", "picked_up", "B"), readyAt: 9, predictedReadyAt: 4, pickedUpAt: 3 };     // error -5
+        const onTheWay: Order = { ...plain("c", "assigned", "C"), readyAt: 30, predictedReadyAt: 99 };                    // not picked up yet
+        const noPrediction: Order = { ...plain("d", "delivered", "D"), pickedUpAt: 5 };                                   // nothing to compare
+        const waiting = plain("w", "created");
+
+        const state = makeState(
+            10,
+            [makeDriver("Z", 0, 0, "idle")],
+            [delivered, pickedUp, onTheWay, noPrediction, waiting]
+        );
+        assignOrders(state, spy);
+
+        expect(received).toEqual([-5, 2]);
+    });
+
+    it("passes an empty list when nothing has been picked up yet", () => {
+        let received: number[] | undefined;
+        const spy: AssignmentStrategy = (_orders, _drivers, _time, context) => {
+            received = context?.predictionErrors;
+            return [];
+        };
+        const state = makeState(
+            0,
+            [makeDriver("Z", 0, 0, "idle")],
+            [plain("w", "created")]
+        );
+        assignOrders(state, spy);
+        expect(received).toEqual([]);
+    });
+});

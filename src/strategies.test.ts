@@ -3,9 +3,12 @@ import {
     createScoringStrategy,
     createJustInTimeStrategy,
     getStrategy,
-    strategyRegistry
+    strategyRegistry,
+    createAdaptiveJitStrategy,
+    estimateBuffer
 } from "./strategies.js";
-import { nearestDriverStrategy } from "./assignment.js";
+import { nearestDriverStrategy, } from "./assignment.js";
+import type { AssignmentStrategy } from "./assignment.js";
 import { runSimulation } from "./run.js";
 import { generateScenario } from "./scenario.js";
 import type { Driver, Order } from "./types.js";
@@ -209,5 +212,98 @@ describe("registry with prep times", () => {
             });
             expect(result.completed, info.id).toBe(true);
         }
+    });
+});
+
+describe("estimateBuffer", () => {
+    const opts = {
+        quantile: 0.5, slack: 1, windowSize: 30, warmup: 3,
+        initialBuffer: 6, minBuffer: -10, maxBuffer: 30
+    };
+
+    it("uses the initial buffer when there is not enough data", () => {
+        expect(estimateBuffer([], opts)).toBe(6);
+        expect(estimateBuffer([1, 2], opts)).toBe(6);
+    });
+
+    it("is slack plus the quantile of the recent errors", () => {
+        expect(estimateBuffer([-2, -1, 0, 1, 2], opts)).toBe(1);                         // median 0
+        expect(estimateBuffer([2, 0, -2, 1, -1], { ...opts, quantile: 0.8 })).toBe(2);   // 80th percentile 1
+    });
+
+    it("rises with pessimistic bias and falls with optimistic bias", () => {
+        expect(estimateBuffer([3, 4, 4, 5, 5], opts)).toBe(5);        // median 4 + slack 1
+        expect(estimateBuffer([-5, -4, -4, -3, -3], opts)).toBe(-3);  // median -4 + slack 1
+    });
+
+    it("learns only from the most recent errors", () => {
+        expect(estimateBuffer([10, 10, 10, 0, 0, 0], { ...opts, windowSize: 3 })).toBe(1);
+    });
+
+    it("is clamped to the allowed range", () => {
+        expect(estimateBuffer([20, 20, 20], { ...opts, maxBuffer: 8 })).toBe(8);
+        expect(estimateBuffer([-20, -20, -20], { ...opts, minBuffer: 0 })).toBe(0);
+    });
+
+    it("does not change the errors it is given", () => {
+        const errors = [3, 1, 2];
+        estimateBuffer(errors, opts);
+        expect(errors).toEqual([3, 1, 2]);
+    });
+});
+
+describe("createAdaptiveJitStrategy", () => {
+    const options = { quantile: 0.5, slack: 0, windowSize: 30, warmup: 3, initialBuffer: 2 };
+    const o1: Order = { ...order("o1", 0, 0), predictedReadyAt: 20 };
+    const drivers = [driver("A", 5, 0)]; // 5 ticks of travel
+
+    it("uses the initial buffer until it has learned enough", () => {
+        const s = createAdaptiveJitStrategy(options); // buffer 2: leave at 20 - 5 - 2 = 13
+        expect(s([o1], drivers, 12, { predictionErrors: [4, 4] })).toEqual([]);
+        expect(s([o1], drivers, 13, { predictionErrors: [4, 4] })).toHaveLength(1);
+        expect(s([o1], drivers, 13)).toHaveLength(1); // no context at all
+    });
+
+    it("sends the driver later when past predictions were too optimistic", () => {
+        const s = createAdaptiveJitStrategy(options);
+        const errors = [-4, -4, -4]; // buffer -4: leave at 20 - 5 + 4 = 19
+        expect(s([o1], drivers, 18, { predictionErrors: errors })).toEqual([]);
+        expect(s([o1], drivers, 19, { predictionErrors: errors })).toHaveLength(1);
+    });
+
+    it("sends the driver earlier when past predictions were too pessimistic", () => {
+        const s = createAdaptiveJitStrategy(options);
+        const errors = [4, 4, 4]; // buffer 4: leave at 20 - 5 - 4 = 11
+        expect(s([o1], drivers, 10, { predictionErrors: errors })).toEqual([]);
+        expect(s([o1], drivers, 11, { predictionErrors: errors })).toHaveLength(1);
+    });
+
+    it("rejects invalid options", () => {
+        expect(() => createAdaptiveJitStrategy({ ...options, quantile: 0 })).toThrow();
+        expect(() => createAdaptiveJitStrategy({ ...options, quantile: 1.5 })).toThrow();
+        expect(() => createAdaptiveJitStrategy({ ...options, windowSize: 0 })).toThrow();
+        expect(() => createAdaptiveJitStrategy({ ...options, warmup: -1 })).toThrow();
+        expect(() => createAdaptiveJitStrategy({ ...options, minBuffer: 5, maxBuffer: 1 })).toThrow();
+        expect(() => createAdaptiveJitStrategy({ ...options, driverSpeed: 0 })).toThrow();
+    });
+});
+
+describe("adaptive buffer in a full run", () => {
+    it("learns a pessimistic bias and leaves less food waiting than a fixed buffer of 0", () => {
+        const config = {
+            seed: 3, width: 20, height: 20, driverCount: 10, orderCount: 40, duration: 100,
+            prep: { minPrep: 5, maxPrep: 25, predictionNoise: 0, predictionBias: 4 }
+        };
+        const run = (strategy: AssignmentStrategy) =>
+            computeMetrics(runSimulation(generateScenario(config), { maxTicks: 3000, strategy }));
+
+        const fixed = run(createJustInTimeStrategy({ buffer: 0 }));
+        const adaptive = run(
+            createAdaptiveJitStrategy({
+                quantile: 0.5, slack: 0, windowSize: 30, warmup: 2, initialBuffer: 0
+            })
+        );
+
+        expect(adaptive.avgFoodWait!).toBeLessThan(fixed.avgFoodWait! - 1);
     });
 });

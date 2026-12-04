@@ -24,6 +24,25 @@ function hideTruth(order: Order): Order {
     return visible;
 }
 
+// What the platform has learned so far: how wrong its predictions were for orders already
+// picked up. Assumes the true ready time becomes known once an order is picked up
+// (for example through a "food ready" signal from the restaurant).
+function observedPredictionErrors(state: SimulationState): number[] {
+    return state.orders
+        .filter(
+            (o) =>
+                o.pickedUpAt !== undefined &&
+                o.readyAt !== undefined &&
+                o.predictedReadyAt !== undefined
+        )
+        .sort((a, b) => {
+            const byTime = a.pickedUpAt! - b.pickedUpAt!;
+            if (byTime !== 0) return byTime;
+            return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+        })
+        .map((o) => o.predictedReadyAt! - o.readyAt!);
+}
+
 export function assignOrders(
     state: SimulationState,
     strategy: AssignmentStrategy = nearestDriverStrategy
@@ -37,7 +56,9 @@ export function assignOrders(
         return { ...state };
     }
 
-   const assignments = strategy(waiting.map(hideTruth), idle, state.time);
+const assignments = strategy(waiting.map(hideTruth), idle, state.time, {
+    predictionErrors: observedPredictionErrors(state)
+});
 
     // Never trust a strategy: check its answer before applying it.
     const waitingIds = new Set(waiting.map((o) => o.id));
