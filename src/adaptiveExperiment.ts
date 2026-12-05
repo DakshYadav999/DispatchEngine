@@ -1,5 +1,6 @@
 import { nearestDriverStrategy } from "./assignment.js";
 import { compareStrategies, type StrategyReport, type Summary } from "./compare.js";
+import type {PairedDifference} from "./compare.js";
 import { orderCountForLoad } from "./load.js";
 import {
     DEFAULT_JIT_BUFFER,
@@ -14,6 +15,7 @@ const mode = process.argv[2] === "eval" ? "eval" : "tune";
 const SEEDS = Array.from({ length: 50 }, (_, i) => (mode === "eval" ? 101 : 1) + i);
 
 const CHOSEN = { quantile: 0.85, slack: 1 }; // edit after tuning, before eval
+const CHOSEN_FIXED = 9; // the best FIXED buffer under the same rule; edit after tuning, before eval
 const PASS_MARGIN = 0.3; // ticks: roughly one standard error of a 50-seed mean, fixed before tuning
 
 const area = { width: 20, height: 20, driverCount: 10, duration: 100 };
@@ -40,17 +42,19 @@ function adaptive(quantile: number, slack: number): StrategyInfo {
 const immediate: StrategyInfo = {
     id: "immediate", label: "immediate (nearest)", description: "", strategy: nearestDriverStrategy
 };
-const fixed: StrategyInfo = {
-    id: "fixed",
-    label: `fixed buffer ${DEFAULT_JIT_BUFFER}`,
+const fixedBuffer = (b: number): StrategyInfo => ({
+    id: `fixed${b}`,
+    label: `fixed buffer ${b}`,
     description: "",
-    strategy: createJustInTimeStrategy({ buffer: DEFAULT_JIT_BUFFER })
-};
+    strategy: createJustInTimeStrategy({ buffer: b })
+});
+const fixedBuffers =
+    mode === "tune" ? [6, 9, 12] : [...new Set([DEFAULT_JIT_BUFFER, CHOSEN_FIXED])];
 const variants: StrategyInfo[] =
     mode === "tune"
         ? [0.7, 0.85, 0.95].flatMap((q) => [0, 1, 2].map((s) => adaptive(q, s)))
         : [adaptive(CHOSEN.quantile, CHOSEN.slack)];
-const strategies: StrategyInfo[] = [immediate, fixed, ...variants];
+const strategies: StrategyInfo[] = [immediate, ...fixedBuffers.map(fixedBuffer), ...variants];
 
 // ---------- small helpers ----------
 const sum = (xs: number[]): number => xs.reduce((a, v) => a + v, 0);
@@ -105,13 +109,21 @@ const pooledRow = (p: Pooled, i: number): string[] => [
     i === 0 ? "(baseline)" : `${p.better}/${p.worse}/${p.same}`
 ];
 
-const LOAD_HEADER = ["Strategy", "Avg delivery", "p95", "Driver wait", "Food wait", "vs immediate (better/worse/same)"];
+const diff = (d: PairedDifference | null): string =>
+    d === null ? "-" : `${d.mean >= 0 ? "+" : ""}${d.mean.toFixed(2)} ±${d.standardError.toFixed(2)}`;
+
+const LOAD_HEADER = [
+    "Strategy", "Avg delivery", "p95", "Driver wait", "Food wait",
+    "Delta delivery vs immediate", "Delta driver wait vs immediate", "Better/worse/same"
+];
 const reportRow = (r: StrategyReport): string[] => [
     r.label,
     fmt(meanOf(r.avgDeliveryTime)),
     fmt(meanOf(r.p95DeliveryTime)),
     fmt(meanOf(r.avgDriverWait)),
     fmt(meanOf(r.avgFoodWait)),
+    diff(r.deliveryDiff),
+    diff(r.driverWaitDiff),
     r.vsBaseline === null ? "(baseline)" : `${r.vsBaseline.better}/${r.vsBaseline.worse}/${r.vsBaseline.same}`
 ];
 
@@ -163,18 +175,17 @@ for (const c of conditions) {
 console.log("\nSELECTION SUMMARY (all prediction conditions)");
 const summaryRows = [...summary.entries()].map(([label, s]) => {
     const worst = Math.max(...s.penalties);
+    const flag = (margin: number): string => (worst <= margin ? "yes" : "no");
     return [
-        label,
-        worst.toFixed(2),
-        fmt(mean(s.driverWaits)),
-        fmt(mean(s.foodWaits)),
-        worst <= PASS_MARGIN ? "yes" : "no"
+        label, worst.toFixed(2), fmt(mean(s.driverWaits)), fmt(mean(s.foodWaits)),
+        flag(0.1), flag(PASS_MARGIN), flag(0.5)
     ];
 });
 console.log(
     renderTable(
-        ["Strategy", "Worst delivery penalty vs immediate", "Mean driver wait", "Mean food wait", `Within ${PASS_MARGIN}?`],
+        ["Strategy", "Worst delivery penalty vs immediate", "Mean driver wait", "Mean food wait",
+         "<= 0.1?", `<= ${PASS_MARGIN}? (the rule)`, "<= 0.5?"],
         summaryRows
     )
 );
-console.log('Rule: among strategies marked "yes", choose the lowest mean driver wait.');
+console.log('Rule: among strategies marked "yes" under the rule, choose the lowest mean driver wait, separately for fixed and adaptive.');

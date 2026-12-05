@@ -44,6 +44,8 @@ export type StrategyReport = {
     vsBaseline: VsBaseline | null; // null for the baseline itself (the first strategy)
     avgDriverWait: Summary | null;
     avgFoodWait: Summary | null;
+    deliveryDiff: PairedDifference | null;    // vs the baseline; null for the baseline itself
+    driverWaitDiff: PairedDifference | null;
 };
 
 export type ComparisonOptions = {
@@ -62,6 +64,32 @@ function collect(list: Metrics[], pick: (m: Metrics) => number | null): number[]
         if (v !== null) values.push(v);
     }
     return values;
+}
+
+export type PairedDifference = {
+    n: number;
+    mean: number;           // average of (strategy - baseline); negative means lower than the baseline
+    standardError: number;  // sample std dev of the differences divided by sqrt(n)
+};
+
+export function pairedDifference(
+    values: readonly (number | null)[],
+    baseline: readonly (number | null)[]
+): PairedDifference | null {
+    const diffs: number[] = [];
+    const length = Math.min(values.length, baseline.length);
+    for (let i = 0; i < length; i++) {
+        const a = values[i];
+        const b = baseline[i];
+        if (a === null || a === undefined || b === null || b === undefined) continue;
+        diffs.push(a - b);
+    }
+    if (diffs.length === 0) return null;
+    const n = diffs.length;
+    const mean = diffs.reduce((sum, d) => sum + d, 0) / n;
+    const variance =
+        n === 1 ? 0 : diffs.reduce((sum, d) => sum + (d - mean) ** 2, 0) / (n - 1);
+    return { n, mean, standardError: Math.sqrt(variance / n) };
 }
 
 export function compareStrategies(options: ComparisonOptions): StrategyReport[] {
@@ -124,6 +152,10 @@ export function compareStrategies(options: ComparisonOptions): StrategyReport[] 
             vsBaseline,
             avgDriverWait: summarize(collect(list, (m) => m.avgDriverWaitAtPickup)),
             avgFoodWait: summarize(collect(list, (m) => m.avgFoodWait)),
+            deliveryDiff:
+                    i === 0 ? null : pairedDifference(list.map((m) => m.avgDeliveryTime), baseline.map((m) => m.avgDeliveryTime)),
+            driverWaitDiff:
+                    i === 0 ? null : pairedDifference(list.map((m) => m.avgDriverWaitAtPickup), baseline.map((m) => m.avgDriverWaitAtPickup)),
         };
     });
 }

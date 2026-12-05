@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { compareStrategies, formatComparisonTable, summarize } from "./compare.js";
+import { compareStrategies, formatComparisonTable, summarize,pairedDifference } from "./compare.js";
 import { createScoringStrategy, strategyRegistry, type StrategyInfo } from "./strategies.js";
 
 const seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
@@ -107,3 +107,41 @@ describe("compareStrategies: prep time columns", () => {
         expect(without).not.toContain("Food wait");
     });
 });
+
+describe("pairedDifference", () => {
+    it("averages the per-seed differences and reports a standard error", () => {
+        const d = pairedDifference([3, 5], [1, 1])!;
+        expect(d.n).toBe(2);
+        expect(d.mean).toBe(3);               // differences are 2 and 4
+        expect(d.standardError).toBeCloseTo(1);
+    });
+
+    it("skips pairs where either side is unknown", () => {
+        const d = pairedDifference([1, null, 3], [0, 5, 1])!;
+        expect(d.n).toBe(2);
+        expect(d.mean).toBeCloseTo(1.5);
+    });
+
+    it("is zero for identical values and null for no data", () => {
+        const same = pairedDifference([4, 4, 4], [4, 4, 4])!;
+        expect(same.mean).toBe(0);
+        expect(same.standardError).toBe(0);
+        expect(pairedDifference([], [])).toBeNull();
+        expect(pairedDifference([null], [1])).toBeNull();
+    });
+});
+
+describe("compareStrategies: paired differences", () => {
+    it("has none for the baseline and zero for an identical strategy", () => {
+        const zero: StrategyInfo = {
+            id: "zero", label: "Zero weight", description: "",
+            strategy: createScoringStrategy({ idleWeight: 0 })
+        };
+        const [base, other] = compareStrategies({
+            baseConfig, seeds, strategies: [strategyRegistry[0]!, zero], maxTicks: 1000
+        });
+        expect(base!.deliveryDiff).toBeNull();
+        expect(other!.deliveryDiff!.mean).toBe(0);
+        expect(other!.driverWaitDiff!.mean).toBe(0); // no prep times: every driver wait is 0, not unknown
+    });
+});      
