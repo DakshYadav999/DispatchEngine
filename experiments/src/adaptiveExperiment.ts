@@ -1,22 +1,24 @@
-import { nearestDriverStrategy } from "./assignment.js";
-import { compareStrategies, type StrategyReport, type Summary } from "./compare.js";
-import type {PairedDifference} from "./compare.js";
-import { orderCountForLoad } from "./load.js";
 import {
     DEFAULT_JIT_BUFFER,
+    compareStrategies,
     createAdaptiveJitStrategy,
     createJustInTimeStrategy,
-    type StrategyInfo
-} from "./strategies.js";
+    nearestDriverStrategy,
+    orderCountForLoad,
+    type PairedDifference,
+    type StrategyInfo,
+    type StrategyReport,
+    type Summary
+} from "@dispatchlab/engine";
 
-// "tune" uses seeds 1-50: choose the adaptive settings here.
-// "eval" uses seeds 101-150: run it once, after CHOSEN is set from the tuning output.
+// "tune" uses seeds 1-50: choose settings here.
+// "eval" uses seeds 101-150: run it once, after the settings below are chosen from the tuning output.
 const mode = process.argv[2] === "eval" ? "eval" : "tune";
 const SEEDS = Array.from({ length: 50 }, (_, i) => (mode === "eval" ? 101 : 1) + i);
 
-const CHOSEN = { quantile: 0.85, slack: 1 }; // edit after tuning, before eval
-const CHOSEN_FIXED = 9; // the best FIXED buffer under the same rule; edit after tuning, before eval
-const PASS_MARGIN = 0.3; // ticks: roughly one standard error of a 50-seed mean, fixed before tuning
+const CHOSEN = { quantile: 0.85, slack: 1 }; // chosen on the tuning seeds; must not change
+const CHOSEN_FIXED = 9;                      // best FIXED buffer under the same rule; set from the tuning output
+const PASS_MARGIN = 0.3;                     // ticks: fixed before tuning
 
 const area = { width: 20, height: 20, driverCount: 10, duration: 100 };
 const loads = [0.6, 0.8, 0.95];
@@ -61,6 +63,8 @@ const sum = (xs: number[]): number => xs.reduce((a, v) => a + v, 0);
 const mean = (xs: number[]): number | null => (xs.length === 0 ? null : sum(xs) / xs.length);
 const fmt = (v: number | null): string => (v === null ? "n/a" : v.toFixed(2));
 const meanOf = (s: Summary | null): number | null => (s === null ? null : s.mean);
+const diff = (d: PairedDifference | null): string =>
+    d === null ? "-" : `${d.mean >= 0 ? "+" : ""}${d.mean.toFixed(2)} ±${d.standardError.toFixed(2)}`;
 
 function renderTable(header: string[], rows: string[][]): string {
     const widths = header.map((h, c) => Math.max(h.length, ...rows.map((r) => r[c]!.length)));
@@ -103,14 +107,13 @@ function pool(perLoad: StrategyReport[][]): Pooled[] {
     });
 }
 
-const POOLED_HEADER = ["Strategy", "Avg delivery", "p95", "Driver wait", "Food wait", "vs immediate (better/worse/same)"];
+const POOLED_HEADER = [
+    "Strategy", "Avg delivery", "p95", "Driver wait", "Food wait", "vs immediate (better/worse/same)"
+];
 const pooledRow = (p: Pooled, i: number): string[] => [
     p.label, fmt(p.delivery), fmt(p.p95), fmt(p.driverWait), fmt(p.foodWait),
     i === 0 ? "(baseline)" : `${p.better}/${p.worse}/${p.same}`
 ];
-
-const diff = (d: PairedDifference | null): string =>
-    d === null ? "-" : `${d.mean >= 0 ? "+" : ""}${d.mean.toFixed(2)} ±${d.standardError.toFixed(2)}`;
 
 const LOAD_HEADER = [
     "Strategy", "Avg delivery", "p95", "Driver wait", "Food wait",
@@ -124,7 +127,9 @@ const reportRow = (r: StrategyReport): string[] => [
     fmt(meanOf(r.avgFoodWait)),
     diff(r.deliveryDiff),
     diff(r.driverWaitDiff),
-    r.vsBaseline === null ? "(baseline)" : `${r.vsBaseline.better}/${r.vsBaseline.worse}/${r.vsBaseline.same}`
+    r.vsBaseline === null
+        ? "(baseline)"
+        : `${r.vsBaseline.better}/${r.vsBaseline.worse}/${r.vsBaseline.same}`
 ];
 
 // ---------- the experiment ----------
@@ -172,20 +177,39 @@ for (const c of conditions) {
     }
 }
 
+// ---------- selection summary ----------
+const results = [...summary.entries()].map(([label, s]) => ({
+    label,
+    worst: Math.max(...s.penalties),
+    driver: mean(s.driverWaits),
+    food: mean(s.foodWaits)
+}));
+
 console.log("\nSELECTION SUMMARY (all prediction conditions)");
-const summaryRows = [...summary.entries()].map(([label, s]) => {
-    const worst = Math.max(...s.penalties);
-    const flag = (margin: number): string => (worst <= margin ? "yes" : "no");
-    return [
-        label, worst.toFixed(2), fmt(mean(s.driverWaits)), fmt(mean(s.foodWaits)),
-        flag(0.1), flag(PASS_MARGIN), flag(0.5)
-    ];
-});
 console.log(
     renderTable(
-        ["Strategy", "Worst delivery penalty vs immediate", "Mean driver wait", "Mean food wait",
-         "<= 0.1?", `<= ${PASS_MARGIN}? (the rule)`, "<= 0.5?"],
-        summaryRows
+        [
+            "Strategy", "Worst delivery penalty vs immediate", "Mean driver wait", "Mean food wait",
+            "<= 0.1?", `<= ${PASS_MARGIN}? (the rule)`, "<= 0.5?"
+        ],
+        results.map((r) => [
+            r.label,
+            r.worst.toFixed(2),
+            fmt(r.driver),
+            fmt(r.food),
+            r.worst <= 0.1 ? "yes" : "no",
+            r.worst <= PASS_MARGIN ? "yes" : "no",
+            r.worst <= 0.5 ? "yes" : "no"
+        ])
     )
 );
-console.log('Rule: among strategies marked "yes" under the rule, choose the lowest mean driver wait, separately for fixed and adaptive.');
+
+function bestUnderRule(prefix: string): string {
+    const passing = results
+        .filter((r) => r.label.startsWith(prefix) && r.worst <= PASS_MARGIN && r.driver !== null)
+        .sort((a, b) => a.driver! - b.driver!);
+    return passing[0]?.label ?? "none passes";
+}
+console.log(`\nRULE RESULT (lowest mean driver wait among rows within ${PASS_MARGIN}):`);
+console.log(`  fixed buffer: ${bestUnderRule("fixed")}`);
+console.log(`  adaptive:     ${bestUnderRule("adaptive")}`);

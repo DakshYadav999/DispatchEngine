@@ -1,7 +1,9 @@
-import { compareStrategies, formatComparisonTable } from "./compare.js";
-import { orderCountForLoad } from "./load.js";
-import { strategyRegistry } from "./strategies.js";
-
+import {
+    compareStrategies,
+    formatComparisonTable,
+    orderCountForLoad,
+    strategyRegistry
+} from "@dispatchlab/engine";
 // Exploration uses the tuning seeds (1-30), never the evaluation seeds.
 const SEEDS = Array.from({ length: 30 }, (_, i) => 1 + i);
 const area = { width: 20, height: 20, driverCount: 10, duration: 100 };

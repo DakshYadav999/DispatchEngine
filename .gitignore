@@ -1,1 +1,7 @@
 node_modules
+tune.txt
+adaptive-tune.txt
+adaptive-tune2.txt
+adaptive-eval.txt
+before-move.txt
+after-move.txt

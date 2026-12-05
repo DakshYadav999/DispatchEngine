@@ -1,0 +1,12 @@
+{
+  "name": "@dispatchlab/experiments",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@dispatchlab/engine": "*"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  }
+}

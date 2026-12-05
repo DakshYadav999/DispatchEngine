@@ -1,7 +1,12 @@
-import { nearestDriverStrategy } from "./assignment.js";
-import { compareStrategies, type StrategyReport, type Summary } from "./compare.js";
-import { orderCountForLoad } from "./load.js";
-import { createJustInTimeStrategy, type StrategyInfo } from "./strategies.js";
+import {
+    compareStrategies,
+    createJustInTimeStrategy,
+    nearestDriverStrategy,
+    orderCountForLoad,
+    type StrategyInfo,
+    type StrategyReport,
+    type Summary
+} from "@dispatchlab/engine";
 
 // "tune" uses seeds 1-50: choose the buffer here.
 // "eval" uses seeds 101-150: run it once, after the buffer is chosen.

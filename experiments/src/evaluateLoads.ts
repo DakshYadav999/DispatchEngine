@@ -1,6 +1,9 @@
-import { compareStrategies, formatComparisonTable } from "./compare.js";
-import { orderCountForLoad } from "./load.js";
-import { strategyRegistry } from "./strategies.js";
+import {
+    compareStrategies,
+    formatComparisonTable,
+    orderCountForLoad,
+    strategyRegistry
+} from "@dispatchlab/engine";
 
 const EVALUATION_SEEDS = Array.from({ length: 50 }, (_, i) => 101 + i);
 const area = { width: 20, height: 20, driverCount: 10, duration: 100 };

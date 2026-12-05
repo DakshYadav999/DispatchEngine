@@ -1,6 +1,10 @@
-import { compareStrategies, formatComparisonTable } from "./compare.js";
-import { orderCountForLoad } from "./load.js";
-import { createScoringStrategy, type StrategyInfo } from "./strategies.js";
+import {
+    compareStrategies,
+    formatComparisonTable,
+    orderCountForLoad,
+    createScoringStrategy,
+    type StrategyInfo
+} from "@dispatchlab/engine";
 
 const TUNING_SEEDS = Array.from({ length: 50 }, (_, i) => 1 + i);
 const area = { width: 20, height: 20, driverCount: 10, duration: 100 };
