@@ -1,7 +1,9 @@
 node_modules
 tune.txt
 adaptive-tune.txt
+adaptive-stress.txt
 adaptive-tune2.txt
 adaptive-eval.txt
+adaptive-eval-check.txt
 before-move.txt
-after-move.txt
+after-move.txtweb/dist
