@@ -227,3 +227,6 @@ Done since this list was first written: the scoring strategy, the strategy regis
 4. Convert to a small monorepo, then a web page with a canvas replay.
 5. Express and PostgreSQL to save runs.
 6. Deployment and a README with measured results (the README now has measured results for the current scenarios).
+
+Task 18: why the engine is a separate package that exports source, why types: [] matters, and how you verified the move (the output diff plus the tests).
+Task 19: what a paired difference with a standard error tells you that win counts don't, why the fixed baseline is chosen by the same rule as the adaptive one, and why a baseline added after the first evaluation is disclosed.

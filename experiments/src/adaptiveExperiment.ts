@@ -13,8 +13,10 @@ import {
 
 // "tune" uses seeds 1-50: choose settings here.
 // "eval" uses seeds 101-150: run it once, after the settings below are chosen from the tuning output.
-const mode = process.argv[2] === "eval" ? "eval" : "tune";
-const SEEDS = Array.from({ length: 50 }, (_, i) => (mode === "eval" ? 101 : 1) + i);
+const mode =
+    process.argv[2] === "eval" ? "eval" : process.argv[2] === "stress" ? "stress" : "tune";
+const SEEDS = Array.from({ length: 50 }, (_, i) => (mode === "tune" ? 1 : 101) + i);
+
 
 const CHOSEN = { quantile: 0.85, slack: 1 }; // chosen on the tuning seeds; must not change
 const CHOSEN_FIXED = 9;                      // best FIXED buffer under the same rule; set from the tuning output
@@ -22,13 +24,19 @@ const PASS_MARGIN = 0.3;                     // ticks: fixed before tuning
 
 const area = { width: 20, height: 20, driverCount: 10, duration: 100 };
 const loads = [0.6, 0.8, 0.95];
-const conditions = [
+const baseConditions = [
     { name: "exact predictions", noise: 0, bias: 0 },
     { name: "noise +-3", noise: 3, bias: 0 },
     { name: "noise +-6", noise: 6, bias: 0 },
     { name: "optimistic (bias -4), noise +-3", noise: 3, bias: -4 },
     { name: "pessimistic (bias +4), noise +-3", noise: 3, bias: 4 }
 ];
+const stressConditions = [
+    { name: "STRESS: pessimistic bias +8, noise +-3", noise: 3, bias: 8 },
+    { name: "STRESS: optimistic bias -8, noise +-3", noise: 3, bias: -8 },
+    { name: "STRESS: noise +-10, no bias", noise: 10, bias: 0 }
+];
+const conditions = mode === "stress" ? stressConditions : baseConditions;
 
 function adaptive(quantile: number, slack: number): StrategyInfo {
     return {
@@ -169,7 +177,7 @@ for (const c of conditions) {
         summary.set(p.label, entry);
     });
 
-    if (mode === "eval") {
+    if (mode === "tune") {
         loads.forEach((load, l) => {
             console.log(`  load ${Math.round(load * 100)}%`);
             console.log(renderTable(LOAD_HEADER, perLoad[l]!.map(reportRow)));

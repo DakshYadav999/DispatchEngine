@@ -5,129 +5,153 @@ Strategy                Avg delivery  p95    Driver wait  Food wait  vs immediat
 ----------------------  ------------  -----  -----------  ---------  --------------------------------
 immediate (nearest)     29.95         43.40  5.57         3.35       (baseline)                      
 fixed buffer 6          29.61         43.64  2.45         3.00       104/38/8                        
+fixed buffer 9          29.76         43.40  3.57         3.16       96/39/15                        
 adaptive q0.85 slack 1  29.86         44.16  0.96         3.26       77/71/2                         
   load 60%
-Strategy                Avg delivery  p95    Driver wait  Food wait  vs immediate (better/worse/same)
-----------------------  ------------  -----  -----------  ---------  --------------------------------
-immediate (nearest)     27.85         39.98  7.55         1.17       (baseline)                      
-fixed buffer 6          27.69         40.40  3.28         1.01       32/11/7                         
-adaptive q0.85 slack 1  27.81         40.56  1.18         1.13       22/26/2                         
+Strategy                Avg delivery  p95    Driver wait  Food wait  Delta delivery vs immediate  Delta driver wait vs immediate  Better/worse/same
+----------------------  ------------  -----  -----------  ---------  ---------------------------  ------------------------------  -----------------
+immediate (nearest)     27.85         39.98  7.55         1.17       -                            -                               (baseline)       
+fixed buffer 6          27.69         40.40  3.28         1.01       -0.16 ┬▒0.05                  -4.28 ┬▒0.15                     32/11/7          
+fixed buffer 9          27.77         40.00  4.78         1.09       -0.08 ┬▒0.04                  -2.77 ┬▒0.12                     30/10/10         
+adaptive q0.85 slack 1  27.81         40.56  1.18         1.13       -0.04 ┬▒0.06                  -6.38 ┬▒0.20                     22/26/2          
   load 80%
-Strategy                Avg delivery  p95    Driver wait  Food wait  vs immediate (better/worse/same)
-----------------------  ------------  -----  -----------  ---------  --------------------------------
-immediate (nearest)     29.51         43.58  5.51         2.98       (baseline)                      
-fixed buffer 6          29.10         43.66  2.43         2.56       38/11/1                         
-adaptive q0.85 slack 1  29.41         44.72  0.91         2.87       28/22/0                         
+Strategy                Avg delivery  p95    Driver wait  Food wait  Delta delivery vs immediate  Delta driver wait vs immediate  Better/worse/same
+----------------------  ------------  -----  -----------  ---------  ---------------------------  ------------------------------  -----------------
+immediate (nearest)     29.51         43.58  5.51         2.98       -                            -                               (baseline)       
+fixed buffer 6          29.10         43.66  2.43         2.56       -0.41 ┬▒0.10                  -3.08 ┬▒0.13                     38/11/1          
+fixed buffer 9          29.34         43.92  3.53         2.81       -0.17 ┬▒0.07                  -1.97 ┬▒0.11                     34/13/3          
+adaptive q0.85 slack 1  29.41         44.72  0.91         2.87       -0.10 ┬▒0.12                  -4.60 ┬▒0.18                     28/22/0          
   load 95%
-Strategy                Avg delivery  p95    Driver wait  Food wait  vs immediate (better/worse/same)
-----------------------  ------------  -----  -----------  ---------  --------------------------------
-immediate (nearest)     32.49         46.64  3.67         5.90       (baseline)                      
-fixed buffer 6          32.03         46.86  1.64         5.43       34/16/0                         
-adaptive q0.85 slack 1  32.36         47.20  0.79         5.76       27/23/0                         
+Strategy                Avg delivery  p95    Driver wait  Food wait  Delta delivery vs immediate  Delta driver wait vs immediate  Better/worse/same
+----------------------  ------------  -----  -----------  ---------  ---------------------------  ------------------------------  -----------------
+immediate (nearest)     32.49         46.64  3.67         5.90       -                            -                               (baseline)       
+fixed buffer 6          32.03         46.86  1.64         5.43       -0.46 ┬▒0.17                  -2.02 ┬▒0.10                     34/16/0          
+fixed buffer 9          32.17         46.28  2.40         5.57       -0.33 ┬▒0.13                  -1.26 ┬▒0.08                     32/16/2          
+adaptive q0.85 slack 1  32.36         47.20  0.79         5.76       -0.13 ┬▒0.20                  -2.87 ┬▒0.13                     27/23/0          
 
 noise +-3
 Strategy                Avg delivery  p95    Driver wait  Food wait  vs immediate (better/worse/same)
 ----------------------  ------------  -----  -----------  ---------  --------------------------------
 immediate (nearest)     29.95         43.40  5.57         3.35       (baseline)                      
 fixed buffer 6          29.67         43.33  2.49         3.06       100/46/4                        
+fixed buffer 9          29.74         43.39  3.62         3.14       97/38/15                        
 adaptive q0.85 slack 1  29.84         43.82  1.76         3.24       81/66/3                         
   load 60%
-Strategy                Avg delivery  p95    Driver wait  Food wait  vs immediate (better/worse/same)
-----------------------  ------------  -----  -----------  ---------  --------------------------------
-immediate (nearest)     27.85         39.98  7.55         1.17       (baseline)                      
-fixed buffer 6          27.68         40.18  3.33         1.00       34/13/3                         
-adaptive q0.85 slack 1  27.80         40.20  2.30         1.12       27/23/0                         
+Strategy                Avg delivery  p95    Driver wait  Food wait  Delta delivery vs immediate  Delta driver wait vs immediate  Better/worse/same
+----------------------  ------------  -----  -----------  ---------  ---------------------------  ------------------------------  -----------------
+immediate (nearest)     27.85         39.98  7.55         1.17       -                            -                               (baseline)       
+fixed buffer 6          27.68         40.18  3.33         1.00       -0.16 ┬▒0.05                  -4.22 ┬▒0.15                     34/13/3          
+fixed buffer 9          27.76         40.12  4.78         1.07       -0.09 ┬▒0.04                  -2.77 ┬▒0.13                     28/12/10         
+adaptive q0.85 slack 1  27.80         40.20  2.30         1.12       -0.05 ┬▒0.05                  -5.25 ┬▒0.18                     27/23/0          
   load 80%
-Strategy                Avg delivery  p95    Driver wait  Food wait  vs immediate (better/worse/same)
-----------------------  ------------  -----  -----------  ---------  --------------------------------
-immediate (nearest)     29.51         43.58  5.51         2.98       (baseline)                      
-fixed buffer 6          29.22         43.54  2.49         2.69       34/16/0                         
-adaptive q0.85 slack 1  29.37         43.82  1.74         2.84       26/22/2                         
+Strategy                Avg delivery  p95    Driver wait  Food wait  Delta delivery vs immediate  Delta driver wait vs immediate  Better/worse/same
+----------------------  ------------  -----  -----------  ---------  ---------------------------  ------------------------------  -----------------
+immediate (nearest)     29.51         43.58  5.51         2.98       -                            -                               (baseline)       
+fixed buffer 6          29.22         43.54  2.49         2.69       -0.29 ┬▒0.10                  -3.02 ┬▒0.13                     34/16/0          
+fixed buffer 9          29.32         43.54  3.60         2.78       -0.20 ┬▒0.07                  -1.90 ┬▒0.09                     33/12/5          
+adaptive q0.85 slack 1  29.37         43.82  1.74         2.84       -0.14 ┬▒0.11                  -3.77 ┬▒0.15                     26/22/2          
   load 95%
-Strategy                Avg delivery  p95    Driver wait  Food wait  vs immediate (better/worse/same)
-----------------------  ------------  -----  -----------  ---------  --------------------------------
-immediate (nearest)     32.49         46.64  3.67         5.90       (baseline)                      
-fixed buffer 6          32.10         46.26  1.65         5.50       32/17/1                         
-adaptive q0.85 slack 1  32.36         47.44  1.25         5.76       28/21/1                         
+Strategy                Avg delivery  p95    Driver wait  Food wait  Delta delivery vs immediate  Delta driver wait vs immediate  Better/worse/same
+----------------------  ------------  -----  -----------  ---------  ---------------------------  ------------------------------  -----------------
+immediate (nearest)     32.49         46.64  3.67         5.90       -                            -                               (baseline)       
+fixed buffer 6          32.10         46.26  1.65         5.50       -0.39 ┬▒0.19                  -2.01 ┬▒0.11                     32/17/1          
+fixed buffer 9          32.16         46.52  2.47         5.56       -0.34 ┬▒0.14                  -1.20 ┬▒0.09                     36/14/0          
+adaptive q0.85 slack 1  32.36         47.44  1.25         5.76       -0.13 ┬▒0.19                  -2.42 ┬▒0.11                     28/21/1          
 
 noise +-6
 Strategy                Avg delivery  p95    Driver wait  Food wait  vs immediate (better/worse/same)
 ----------------------  ------------  -----  -----------  ---------  --------------------------------
 immediate (nearest)     29.95         43.40  5.57         3.35       (baseline)                      
 fixed buffer 6          29.90         43.83  2.51         3.29       80/67/3                         
+fixed buffer 9          29.72         43.26  3.54         3.11       97/37/16                        
 adaptive q0.85 slack 1  29.97         43.75  2.33         3.37       76/73/1                         
   load 60%
-Strategy                Avg delivery  p95    Driver wait  Food wait  vs immediate (better/worse/same)
-----------------------  ------------  -----  -----------  ---------  --------------------------------
-immediate (nearest)     27.85         39.98  7.55         1.17       (baseline)                      
-fixed buffer 6          27.85         40.28  3.30         1.17       21/27/2                         
-adaptive q0.85 slack 1  27.93         40.44  3.06         1.25       21/29/0                         
+Strategy                Avg delivery  p95    Driver wait  Food wait  Delta delivery vs immediate  Delta driver wait vs immediate  Better/worse/same
+----------------------  ------------  -----  -----------  ---------  ---------------------------  ------------------------------  -----------------
+immediate (nearest)     27.85         39.98  7.55         1.17       -                            -                               (baseline)       
+fixed buffer 6          27.85         40.28  3.30         1.17       +0.00 ┬▒0.07                  -4.26 ┬▒0.15                     21/27/2          
+fixed buffer 9          27.76         40.04  4.69         1.08       -0.08 ┬▒0.03                  -2.86 ┬▒0.13                     29/9/12          
+adaptive q0.85 slack 1  27.93         40.44  3.06         1.25       +0.08 ┬▒0.06                  -4.50 ┬▒0.17                     21/29/0          
   load 80%
-Strategy                Avg delivery  p95    Driver wait  Food wait  vs immediate (better/worse/same)
-----------------------  ------------  -----  -----------  ---------  --------------------------------
-immediate (nearest)     29.51         43.58  5.51         2.98       (baseline)                      
-fixed buffer 6          29.36         43.66  2.51         2.83       31/18/1                         
-adaptive q0.85 slack 1  29.56         43.98  2.32         3.03       25/24/1                         
+Strategy                Avg delivery  p95    Driver wait  Food wait  Delta delivery vs immediate  Delta driver wait vs immediate  Better/worse/same
+----------------------  ------------  -----  -----------  ---------  ---------------------------  ------------------------------  -----------------
+immediate (nearest)     29.51         43.58  5.51         2.98       -                            -                               (baseline)       
+fixed buffer 6          29.36         43.66  2.51         2.83       -0.15 ┬▒0.12                  -3.00 ┬▒0.13                     31/18/1          
+fixed buffer 9          29.29         43.34  3.56         2.75       -0.23 ┬▒0.08                  -1.94 ┬▒0.10                     33/14/3          
+adaptive q0.85 slack 1  29.56         43.98  2.32         3.03       +0.05 ┬▒0.12                  -3.19 ┬▒0.14                     25/24/1          
   load 95%
-Strategy                Avg delivery  p95    Driver wait  Food wait  vs immediate (better/worse/same)
-----------------------  ------------  -----  -----------  ---------  --------------------------------
-immediate (nearest)     32.49         46.64  3.67         5.90       (baseline)                      
-fixed buffer 6          32.47         47.56  1.71         5.88       28/22/0                         
-adaptive q0.85 slack 1  32.43         46.82  1.62         5.83       30/20/0                         
+Strategy                Avg delivery  p95    Driver wait  Food wait  Delta delivery vs immediate  Delta driver wait vs immediate  Better/worse/same
+----------------------  ------------  -----  -----------  ---------  ---------------------------  ------------------------------  -----------------
+immediate (nearest)     32.49         46.64  3.67         5.90       -                            -                               (baseline)       
+fixed buffer 6          32.47         47.56  1.71         5.88       -0.02 ┬▒0.19                  -1.95 ┬▒0.11                     28/22/0          
+fixed buffer 9          32.10         46.40  2.37         5.50       -0.40 ┬▒0.13                  -1.29 ┬▒0.09                     35/14/1          
+adaptive q0.85 slack 1  32.43         46.82  1.62         5.83       -0.07 ┬▒0.21                  -2.05 ┬▒0.11                     30/20/0          
 
 optimistic (bias -4), noise +-3
 Strategy                Avg delivery  p95    Driver wait  Food wait  vs immediate (better/worse/same)
 ----------------------  ------------  -----  -----------  ---------  --------------------------------
 immediate (nearest)     29.95         43.40  5.57         3.35       (baseline)                      
 fixed buffer 6          29.77         43.47  3.91         3.17       97/36/17                        
+fixed buffer 9          29.85         43.33  4.66         3.24       71/32/47                        
 adaptive q0.85 slack 1  29.79         43.57  2.34         3.18       86/61/3                         
   load 60%
-Strategy                Avg delivery  p95    Driver wait  Food wait  vs immediate (better/worse/same)
-----------------------  ------------  -----  -----------  ---------  --------------------------------
-immediate (nearest)     27.85         39.98  7.55         1.17       (baseline)                      
-fixed buffer 6          27.76         40.18  5.17         1.07       29/11/10                        
-adaptive q0.85 slack 1  27.83         40.10  2.95         1.14       25/22/3                         
+Strategy                Avg delivery  p95    Driver wait  Food wait  Delta delivery vs immediate  Delta driver wait vs immediate  Better/worse/same
+----------------------  ------------  -----  -----------  ---------  ---------------------------  ------------------------------  -----------------
+immediate (nearest)     27.85         39.98  7.55         1.17       -                            -                               (baseline)       
+fixed buffer 6          27.76         40.18  5.17         1.07       -0.09 ┬▒0.03                  -2.39 ┬▒0.12                     29/11/10         
+fixed buffer 9          27.80         39.94  6.21         1.11       -0.05 ┬▒0.02                  -1.35 ┬▒0.08                     21/11/18         
+adaptive q0.85 slack 1  27.83         40.10  2.95         1.14       -0.02 ┬▒0.05                  -4.60 ┬▒0.17                     25/22/3          
   load 80%
-Strategy                Avg delivery  p95    Driver wait  Food wait  vs immediate (better/worse/same)
-----------------------  ------------  -----  -----------  ---------  --------------------------------
-immediate (nearest)     29.51         43.58  5.51         2.98       (baseline)                      
-fixed buffer 6          29.40         43.64  3.89         2.86       33/13/4                         
-adaptive q0.85 slack 1  29.38         43.80  2.30         2.84       29/21/0                         
+Strategy                Avg delivery  p95    Driver wait  Food wait  Delta delivery vs immediate  Delta driver wait vs immediate  Better/worse/same
+----------------------  ------------  -----  -----------  ---------  ---------------------------  ------------------------------  -----------------
+immediate (nearest)     29.51         43.58  5.51         2.98       -                            -                               (baseline)       
+fixed buffer 6          29.40         43.64  3.89         2.86       -0.11 ┬▒0.06                  -1.62 ┬▒0.09                     33/13/4          
+fixed buffer 9          29.42         43.60  4.67         2.88       -0.09 ┬▒0.05                  -0.83 ┬▒0.07                     28/8/14          
+adaptive q0.85 slack 1  29.38         43.80  2.30         2.84       -0.14 ┬▒0.10                  -3.21 ┬▒0.15                     29/21/0          
   load 95%
-Strategy                Avg delivery  p95    Driver wait  Food wait  vs immediate (better/worse/same)
-----------------------  ------------  -----  -----------  ---------  --------------------------------
-immediate (nearest)     32.49         46.64  3.67         5.90       (baseline)                      
-fixed buffer 6          32.16         46.60  2.67         5.56       35/12/3                         
-adaptive q0.85 slack 1  32.16         46.82  1.79         5.56       32/18/0                         
+Strategy                Avg delivery  p95    Driver wait  Food wait  Delta delivery vs immediate  Delta driver wait vs immediate  Better/worse/same
+----------------------  ------------  -----  -----------  ---------  ---------------------------  ------------------------------  -----------------
+immediate (nearest)     32.49         46.64  3.67         5.90       -                            -                               (baseline)       
+fixed buffer 6          32.16         46.60  2.67         5.56       -0.34 ┬▒0.12                  -1.00 ┬▒0.08                     35/12/3          
+fixed buffer 9          32.33         46.46  3.10         5.73       -0.17 ┬▒0.08                  -0.57 ┬▒0.05                     22/13/15         
+adaptive q0.85 slack 1  32.16         46.82  1.79         5.56       -0.34 ┬▒0.18                  -1.88 ┬▒0.10                     32/18/0          
 
 pessimistic (bias +4), noise +-3
 Strategy                Avg delivery  p95    Driver wait  Food wait  vs immediate (better/worse/same)
 ----------------------  ------------  -----  -----------  ---------  --------------------------------
 immediate (nearest)     29.95         43.40  5.57         3.35       (baseline)                      
 fixed buffer 6          30.15         44.37  0.85         3.54       58/87/5                         
+fixed buffer 9          29.66         43.51  2.06         3.05       91/53/6                         
 adaptive q0.85 slack 1  29.92         43.97  1.16         3.31       71/77/2                         
   load 60%
-Strategy                Avg delivery  p95    Driver wait  Food wait  vs immediate (better/worse/same)
-----------------------  ------------  -----  -----------  ---------  --------------------------------
-immediate (nearest)     27.85         39.98  7.55         1.17       (baseline)                      
-fixed buffer 6          28.16         40.90  1.11         1.48       12/34/4                         
-adaptive q0.85 slack 1  27.97         40.54  1.58         1.29       19/30/1                         
+Strategy                Avg delivery  p95    Driver wait  Food wait  Delta delivery vs immediate  Delta driver wait vs immediate  Better/worse/same
+----------------------  ------------  -----  -----------  ---------  ---------------------------  ------------------------------  -----------------
+immediate (nearest)     27.85         39.98  7.55         1.17       -                            -                               (baseline)       
+fixed buffer 6          28.16         40.90  1.11         1.48       +0.31 ┬▒0.08                  -6.44 ┬▒0.19                     12/34/4          
+fixed buffer 9          27.68         40.32  2.75         1.00       -0.17 ┬▒0.06                  -4.80 ┬▒0.16                     29/16/5          
+adaptive q0.85 slack 1  27.97         40.54  1.58         1.29       +0.12 ┬▒0.07                  -5.97 ┬▒0.19                     19/30/1          
   load 80%
-Strategy                Avg delivery  p95    Driver wait  Food wait  vs immediate (better/worse/same)
-----------------------  ------------  -----  -----------  ---------  --------------------------------
-immediate (nearest)     29.51         43.58  5.51         2.98       (baseline)                      
-fixed buffer 6          29.66         44.46  0.87         3.13       18/31/1                         
-adaptive q0.85 slack 1  29.43         44.16  1.17         2.89       25/25/0                         
+Strategy                Avg delivery  p95    Driver wait  Food wait  Delta delivery vs immediate  Delta driver wait vs immediate  Better/worse/same
+----------------------  ------------  -----  -----------  ---------  ---------------------------  ------------------------------  -----------------
+immediate (nearest)     29.51         43.58  5.51         2.98       -                            -                               (baseline)       
+fixed buffer 6          29.66         44.46  0.87         3.13       +0.15 ┬▒0.12                  -4.64 ┬▒0.16                     18/31/1          
+fixed buffer 9          29.20         43.70  2.04         2.67       -0.31 ┬▒0.11                  -3.47 ┬▒0.14                     30/20/0          
+adaptive q0.85 slack 1  29.43         44.16  1.17         2.89       -0.09 ┬▒0.11                  -4.34 ┬▒0.15                     25/25/0          
   load 95%
-Strategy                Avg delivery  p95    Driver wait  Food wait  vs immediate (better/worse/same)
-----------------------  ------------  -----  -----------  ---------  --------------------------------
-immediate (nearest)     32.49         46.64  3.67         5.90       (baseline)                      
-fixed buffer 6          32.62         47.74  0.57         6.02       28/22/0                         
-adaptive q0.85 slack 1  32.36         47.22  0.74         5.77       27/22/1                         
+Strategy                Avg delivery  p95    Driver wait  Food wait  Delta delivery vs immediate  Delta driver wait vs immediate  Better/worse/same
+----------------------  ------------  -----  -----------  ---------  ---------------------------  ------------------------------  -----------------
+immediate (nearest)     32.49         46.64  3.67         5.90       -                            -                               (baseline)       
+fixed buffer 6          32.62         47.74  0.57         6.02       +0.12 ┬▒0.21                  -3.10 ┬▒0.12                     28/22/0          
+fixed buffer 9          32.08         46.50  1.39         5.49       -0.41 ┬▒0.19                  -2.28 ┬▒0.11                     32/17/1          
+adaptive q0.85 slack 1  32.36         47.22  0.74         5.77       -0.13 ┬▒0.20                  -2.92 ┬▒0.12                     27/22/1          
 
 SELECTION SUMMARY (all prediction conditions)
-Strategy                Worst delivery penalty vs immediate  Mean driver wait  Mean food wait  Within 0.3?
-----------------------  -----------------------------------  ----------------  --------------  -----------
-fixed buffer 6          0.20                                 2.44              3.21            yes        
-adaptive q0.85 slack 1  0.02                                 1.71              3.27            yes        
-Rule: among strategies marked "yes", choose the lowest mean driver wait.
+Strategy                Worst delivery penalty vs immediate  Mean driver wait  Mean food wait  <= 0.1?  <= 0.3? (the rule)  <= 0.5?
+----------------------  -----------------------------------  ----------------  --------------  -------  ------------------  -------
+fixed buffer 6          0.20                                 2.44              3.21            no       yes                 yes    
+fixed buffer 9          -0.10                                3.49              3.14            yes      yes                 yes    
+adaptive q0.85 slack 1  0.02                                 1.71              3.27            yes      yes                 yes    
+
+RULE RESULT (lowest mean driver wait among rows within 0.3):
+  fixed buffer: fixed buffer 9
+  adaptive:     adaptive q0.85 slack 1
