@@ -6,7 +6,8 @@
   "main": "index.js",
   "scripts": {
     "test": "npm test --workspaces --if-present",
-    "typecheck": "npm run typecheck --workspaces --if-present"
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "dev": "npm run dev -w @dispatchlab/web"
   },
   "keywords": [],
   "author": "",
@@ -20,6 +21,7 @@
   "private": true,
   "workspaces": [
     "packages/*",
-    "experiments"
+    "experiments",
+    "web"
   ]
 }
