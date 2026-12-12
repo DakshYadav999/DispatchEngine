@@ -1,10 +1,25 @@
 :root { color-scheme: dark; }
 body { margin: 0; font-family: system-ui, sans-serif; background: #020617; color: #e2e8f0; }
-.app { max-width: 1000px; margin: 0 auto; padding: 16px; }
+.app { max-width: 1280px; margin: 0 auto; padding: 16px; }
 h1 { margin: 0 0 4px; }
 header p { margin: 0 0 16px; color: #94a3b8; max-width: 70ch; }
 .layout { display: flex; gap: 24px; flex-wrap: wrap; }
-canvas { border: 1px solid #1e293b; border-radius: 8px; max-width: 100%; }
+.stage { flex: 1; min-width: 300px; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; align-content: start; }
+.replay { margin: 0; }
+.replay figcaption { font-size: 14px; color: #94a3b8; margin-bottom: 6px; }
+.replay canvas { width: 100%; height: auto; border: 1px solid #1e293b; border-radius: 8px; display: block; }
+.check { flex-direction: row; align-items: center; gap: 8px; }
+.metrics { margin-top: 24px; }
+.metrics h2 { font-size: 16px; margin: 0 0 12px; color: #cbd5e1; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.card { display: flex; flex-direction: column; gap: 4px; padding: 12px; border: 1px solid #1e293b; border-radius: 8px; background: #0f172a; }
+.card-label { font-size: 12px; color: #94a3b8; }
+.card-value { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.delta { font-size: 13px; font-variant-numeric: tabular-nums; }
+.delta.good { color: #4ade80; }
+.delta.bad { color: #f87171; }
+.delta.flat { color: #94a3b8; }
+.note { font-size: 13px; color: #94a3b8; max-width: 70ch; }
 aside { display: flex; flex-direction: column; gap: 12px; min-width: 260px; }
 label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #94a3b8; }
 input, select, button { font: inherit; padding: 6px 8px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #e2e8f0; }

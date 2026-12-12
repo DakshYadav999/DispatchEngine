@@ -1,42 +1,64 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
+    computeMetrics,
     generateScenario,
     orderCountForLoad,
     runSimulation,
-    strategyRegistry
+    strategyRegistry,
+    type RunResult,
+    type SimulationState
 } from "@dispatchlab/engine";
-import { CANVAS_SIZE, drawState } from "./drawState";
+import { MetricsPanel } from "./MetricsPanel";
+import { Replay } from "./Replay";
+import { buildCards } from "./metricsView";
 import { countState } from "./stateCounts";
 
 const AREA = { width: 20, height: 20, driverCount: 10, duration: 100 };
-const LOAD = 0.8;
 const PREP = { minPrep: 5, maxPrep: 25, predictionNoise: 3, predictionBias: 0 };
 const MAX_TICKS = 3000;
 const SPEEDS = [1, 4, 12];
+const LOADS = [0.6, 0.8, 0.95];
+const BASELINE = strategyRegistry[0]!;
+
+function simulate(seed: number, load: number, strategyId: string): RunResult {
+    const info = strategyRegistry.find((s) => s.id === strategyId) ?? BASELINE;
+    const initial = generateScenario({
+        ...AREA,
+        seed,
+        orderCount: orderCountForLoad(AREA, load),
+        prep: PREP
+    });
+    return runSimulation(initial, { maxTicks: MAX_TICKS, strategy: info.strategy });
+}
 
 export function App() {
     const [seed, setSeed] = useState(1);
-    const [strategyId, setStrategyId] = useState(strategyRegistry[0]!.id);
+    const [load, setLoad] = useState(0.8);
+    const [strategyId, setStrategyId] = useState(BASELINE.id);
+    const [comparing, setComparing] = useState(true);
     const [tick, setTick] = useState(0);
     const [playing, setPlaying] = useState(false);
     const [speed, setSpeed] = useState(4);
-    const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
-    // The whole run is computed once per (seed, strategy). The UI only chooses which frame to show.
-    const run = useMemo(() => {
-        const info = strategyRegistry.find((s) => s.id === strategyId) ?? strategyRegistry[0]!;
-        const initial = generateScenario({
-            ...AREA,
-            seed,
-            orderCount: orderCountForLoad(AREA, LOAD),
-            prep: PREP
-        });
-        return runSimulation(initial, { maxTicks: MAX_TICKS, strategy: info.strategy });
-    }, [seed, strategyId]);
+    // Both runs use the same seed, so they start from exactly the same world.
+    const selected = useMemo(() => simulate(seed, load, strategyId), [seed, load, strategyId]);
+    const baseline = useMemo(() => simulate(seed, load, BASELINE.id), [seed, load]);
+    const selectedMetrics = useMemo(() => computeMetrics(selected), [selected]);
+    const baselineMetrics = useMemo(() => computeMetrics(baseline), [baseline]);
 
-    const lastTick = run.history.length - 1;
-    const state = run.history[Math.min(tick, lastTick)];
-    const counts = state === undefined ? null : countState(state);
+    const differs = strategyId !== BASELINE.id;
+    const showBaseline = differs && comparing;
+    const selectedLabel = strategyRegistry.find((s) => s.id === strategyId)?.label ?? strategyId;
+
+    const lastTick =
+        Math.max(selected.history.length, showBaseline ? baseline.history.length : 0) - 1;
+
+    function frame(run: RunResult): SimulationState | undefined {
+        return run.history[Math.min(tick, run.history.length - 1)];
+    }
+
+    const selectedFrame = frame(selected);
+    const counts = selectedFrame === undefined ? null : countState(selectedFrame);
 
     useEffect(() => {
         if (!playing) return;
@@ -49,14 +71,6 @@ export function App() {
     useEffect(() => {
         if (playing && tick >= lastTick) setPlaying(false);
     }, [playing, tick, lastTick]);
-
-    useEffect(() => {
-        const canvas = canvasRef.current;
-        if (canvas === null || state === undefined) return;
-        const ctx = canvas.getContext("2d");
-        if (ctx === null) return;
-        drawState(ctx, state);
-    }, [state]);
 
     function restart(): void {
         setTick(0);
@@ -73,7 +87,12 @@ export function App() {
                 </p>
             </header>
             <div className="layout">
-                <canvas ref={canvasRef} width={CANVAS_SIZE} height={CANVAS_SIZE} />
+                <div className="stage">
+                    {showBaseline && (
+                        <Replay state={frame(baseline)} title={`${BASELINE.label} (baseline)`} />
+                    )}
+                    <Replay state={selectedFrame} title={differs ? selectedLabel : BASELINE.label} />
+                </div>
                 <aside>
                     <label>
                         Seed
@@ -91,6 +110,22 @@ export function App() {
                         />
                     </label>
                     <label>
+                        Load (demand vs driver capacity)
+                        <select
+                            value={load}
+                            onChange={(e) => {
+                                setLoad(Number(e.target.value));
+                                restart();
+                            }}
+                        >
+                            {LOADS.map((l) => (
+                                <option key={l} value={l}>
+                                    {Math.round(l * 100)}%
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                    <label>
                         Strategy
                         <select
                             value={strategyId}
@@ -106,6 +141,16 @@ export function App() {
                             ))}
                         </select>
                     </label>
+                    {differs && (
+                        <label className="check">
+                            <input
+                                type="checkbox"
+                                checked={comparing}
+                                onChange={(e) => setComparing(e.target.checked)}
+                            />
+                            Show the baseline run next to it
+                        </label>
+                    )}
                     <div className="buttons">
                         <button
                             onClick={() => {
@@ -125,7 +170,7 @@ export function App() {
                                 setTick((t) => Math.min(t + 1, lastTick));
                             }}
                         >
-                            Step
+                            Stop
                         </button>
                         <button onClick={restart}>Reset</button>
                     </div>
@@ -168,11 +213,15 @@ export function App() {
                             <dd>{counts.driversWaitingAtRestaurant}</dd>
                         </dl>
                     )}
-                    {!run.completed && (
+                    {!selected.completed && (
                         <p className="warning">Run stopped at the tick limit before every order finished.</p>
                     )}
                 </aside>
             </div>
+            <MetricsPanel
+                cards={buildCards(selectedMetrics, differs ? baselineMetrics : null)}
+                baselineLabel={differs ? BASELINE.label : null}
+            />
         </div>
     );
 }
