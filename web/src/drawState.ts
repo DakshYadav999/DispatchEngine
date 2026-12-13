@@ -14,17 +14,21 @@ const COLORS = {
     waitingRing: "#ef4444",
     restaurant: "#f59e0b",
     customer: "#e2e8f0"
-};
 
-function sx(worldX: number): number {
+};
+export function sx(worldX: number): number {
     return PADDING + (worldX / WORLD.width) * (CANVAS_SIZE - 2 * PADDING);
 }
 
-function sy(worldY: number): number {
+export function sy(worldY: number): number {
     return PADDING + (worldY / WORLD.height) * (CANVAS_SIZE - 2 * PADDING);
 }
 
-export function drawState(ctx: CanvasRenderingContext2D, state: SimulationState): void {
+export function drawState(
+    ctx: CanvasRenderingContext2D,
+    state: SimulationState,
+    selectedId: string | null = null
+): void {
     ctx.setLineDash([]);
     ctx.fillStyle = COLORS.background;
     ctx.fillRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
@@ -106,6 +110,13 @@ export function drawState(ctx: CanvasRenderingContext2D, state: SimulationState)
         ctx.arc(sx(d.location.x), sy(d.location.y), 7, 0, Math.PI * 2);
         ctx.fill();
         if (waiting.has(d.id)) {
+            if (d.id === selectedId) {
+                ctx.strokeStyle = "#f8fafc";
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(sx(d.location.x), sy(d.location.y), 17, 0, Math.PI * 2);
+                ctx.stroke();
+            }
             ctx.strokeStyle = COLORS.waitingRing;
             ctx.lineWidth = 3;
             ctx.beginPath();

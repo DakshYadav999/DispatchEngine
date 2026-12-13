@@ -8,8 +8,12 @@ import {
     type RunResult,
     type SimulationState
 } from "@dispatchlab/engine";
+import { DriverPanel } from "./DriverPanel";
+import { EventFeed } from "./EventFeed";
 import { MetricsPanel } from "./MetricsPanel";
 import { Replay } from "./Replay";
+import { describeDriver } from "./driverView";
+import { deriveAllEvents, recentEvents } from "./events";
 import { buildCards } from "./metricsView";
 import { countState } from "./stateCounts";
 
@@ -18,6 +22,7 @@ const PREP = { minPrep: 5, maxPrep: 25, predictionNoise: 3, predictionBias: 0 };
 const MAX_TICKS = 3000;
 const SPEEDS = [1, 4, 12];
 const LOADS = [0.6, 0.8, 0.95];
+const DRIVER_SPEED = 1; // the engine's default speed, used here for ETAs
 const BASELINE = strategyRegistry[0]!;
 
 function simulate(seed: number, load: number, strategyId: string): RunResult {
@@ -39,12 +44,14 @@ export function App() {
     const [tick, setTick] = useState(0);
     const [playing, setPlaying] = useState(false);
     const [speed, setSpeed] = useState(4);
+    const [selectedDriverId, setSelectedDriverId] = useState<string | null>(null);
 
     // Both runs use the same seed, so they start from exactly the same world.
     const selected = useMemo(() => simulate(seed, load, strategyId), [seed, load, strategyId]);
     const baseline = useMemo(() => simulate(seed, load, BASELINE.id), [seed, load]);
     const selectedMetrics = useMemo(() => computeMetrics(selected), [selected]);
     const baselineMetrics = useMemo(() => computeMetrics(baseline), [baseline]);
+    const allEvents = useMemo(() => deriveAllEvents(selected.history), [selected]);
 
     const differs = strategyId !== BASELINE.id;
     const showBaseline = differs && comparing;
@@ -59,6 +66,11 @@ export function App() {
 
     const selectedFrame = frame(selected);
     const counts = selectedFrame === undefined ? null : countState(selectedFrame);
+    const driverInfo =
+        selectedFrame !== undefined && selectedDriverId !== null
+            ? describeDriver(selectedFrame, selectedDriverId, DRIVER_SPEED)
+            : null;
+    const feed = recentEvents(allEvents, tick, 10);
 
     useEffect(() => {
         if (!playing) return;
@@ -84,14 +96,25 @@ export function App() {
                 <p>
                     Replay of a simulated delivery run. A hollow square is a kitchen still cooking, a solid
                     square means the food is ready, and a red ring is a driver waiting at the restaurant.
+                    Click a driver to inspect it.
                 </p>
             </header>
             <div className="layout">
                 <div className="stage">
                     {showBaseline && (
-                        <Replay state={frame(baseline)} title={`${BASELINE.label} (baseline)`} />
+                        <Replay
+                            state={frame(baseline)}
+                            title={`${BASELINE.label} (baseline)`}
+                            selectedDriverId={selectedDriverId}
+                            onSelectDriver={setSelectedDriverId}
+                        />
                     )}
-                    <Replay state={selectedFrame} title={differs ? selectedLabel : BASELINE.label} />
+                    <Replay
+                        state={selectedFrame}
+                        title={differs ? selectedLabel : BASELINE.label}
+                        selectedDriverId={selectedDriverId}
+                        onSelectDriver={setSelectedDriverId}
+                    />
                 </div>
                 <aside>
                     <label>
@@ -170,7 +193,7 @@ export function App() {
                                 setTick((t) => Math.min(t + 1, lastTick));
                             }}
                         >
-                            Stop
+                            Step
                         </button>
                         <button onClick={restart}>Reset</button>
                     </div>
@@ -217,6 +240,10 @@ export function App() {
                         <p className="warning">Run stopped at the tick limit before every order finished.</p>
                     )}
                 </aside>
+            </div>
+            <div className="details">
+                <DriverPanel info={driverInfo} />
+                <EventFeed events={feed} />
             </div>
             <MetricsPanel
                 cards={buildCards(selectedMetrics, differs ? baselineMetrics : null)}
