@@ -5,16 +5,15 @@ export const CANVAS_SIZE = 600;
 const PADDING = 30;
 
 const COLORS = {
-    background: "#0f172a",
-    grid: "#1e293b",
-    line: "#64748b",
-    idle: "#22c55e",
-    busy: "#3b82f6",
-    offline: "#64748b",
-    waitingRing: "#ef4444",
-    restaurant: "#f59e0b",
-    customer: "#e2e8f0"
-
+    background: "#0b0f14",
+    grid: "#161d26",
+    line: "#4b5a6b",
+    idle: "#6b8299",
+    busy: "#5ab0ff",
+    offline: "#3a4654",
+    waitingRing: "#f06b5b",
+    restaurant: "#e0a030",
+    customer: "#d7dee6"
 };
 export function sx(worldX: number): number {
     return PADDING + (worldX / WORLD.width) * (CANVAS_SIZE - 2 * PADDING);

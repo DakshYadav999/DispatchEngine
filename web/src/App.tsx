@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import type { CSSProperties } from "react";
 import {
     computeMetrics,
     generateScenario,
@@ -15,6 +16,7 @@ import { Replay } from "./Replay";
 import { describeDriver } from "./driverView";
 import { deriveAllEvents, recentEvents } from "./events";
 import { buildCards } from "./metricsView";
+import { actionForKey } from "./shortcuts";
 import { countState } from "./stateCounts";
 
 const AREA = { width: 20, height: 20, driverCount: 10, duration: 100 };
@@ -70,7 +72,7 @@ export function App() {
         selectedFrame !== undefined && selectedDriverId !== null
             ? describeDriver(selectedFrame, selectedDriverId, DRIVER_SPEED)
             : null;
-    const feed = recentEvents(allEvents, tick, 10);
+    const feed = recentEvents(allEvents, tick, 12);
 
     useEffect(() => {
         if (!playing) return;
@@ -84,171 +86,203 @@ export function App() {
         if (playing && tick >= lastTick) setPlaying(false);
     }, [playing, tick, lastTick]);
 
+    useEffect(() => {
+        function onKeyDown(e: KeyboardEvent): void {
+            const tag = e.target instanceof HTMLElement ? e.target.tagName : "";
+            const action = actionForKey(e.key, tag);
+            if (action === null) return;
+            e.preventDefault();
+            if (action === "toggle") {
+                if (playing) {
+                    setPlaying(false);
+                } else {
+                    if (tick >= lastTick) setTick(0);
+                    setPlaying(true);
+                }
+            } else if (action === "next") {
+                setPlaying(false);
+                setTick((t) => Math.min(t + 1, lastTick));
+            } else {
+                setPlaying(false);
+                setTick((t) => Math.max(t - 1, 0));
+            }
+        }
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
+    }, [playing, tick, lastTick]);
+
     function restart(): void {
         setTick(0);
         setPlaying(false);
     }
 
+    const stageStyle = { "--cols": showBaseline ? 2 : 1 } as CSSProperties;
+
     return (
         <div className="app">
-            <header>
-                <h1>DispatchLab</h1>
-                <p>
-                    Replay of a simulated delivery run. A hollow square is a kitchen still cooking, a solid
-                    square means the food is ready, and a red ring is a driver waiting at the restaurant.
-                    Click a driver to inspect it.
-                </p>
+            <header className="topbar">
+                <div className="brand">DispatchLab</div>
+                <div className="tagline">When to send a driver when food-ready times are uncertain</div>
+                <label className="field">
+                    <span>Seed</span>
+                    <input
+                        type="number"
+                        min={0}
+                        value={seed}
+                        onChange={(e) => {
+                            const n = Number(e.target.value);
+                            if (Number.isInteger(n) && n >= 0) {
+                                setSeed(n);
+                                restart();
+                            }
+                        }}
+                    />
+                </label>
+                <label className="field">
+                    <span>Load</span>
+                    <select
+                        value={load}
+                        onChange={(e) => {
+                            setLoad(Number(e.target.value));
+                            restart();
+                        }}
+                    >
+                        {LOADS.map((l) => (
+                            <option key={l} value={l}>
+                                {Math.round(l * 100)}%
+                            </option>
+                        ))}
+                    </select>
+                </label>
+                <label className="field">
+                    <span>Strategy</span>
+                    <select
+                        value={strategyId}
+                        onChange={(e) => {
+                            setStrategyId(e.target.value);
+                            restart();
+                        }}
+                    >
+                        {strategyRegistry.map((s) => (
+                            <option key={s.id} value={s.id}>
+                                {s.label}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+                {differs && (
+                    <label className="check">
+                        <input
+                            type="checkbox"
+                            checked={comparing}
+                            onChange={(e) => setComparing(e.target.checked)}
+                        />
+                        Compare with baseline
+                    </label>
+                )}
+                <div className="spacer" />
+                <div className="buttons">
+                    <button
+                        onClick={() => {
+                            if (playing) {
+                                setPlaying(false);
+                            } else {
+                                if (tick >= lastTick) setTick(0);
+                                setPlaying(true);
+                            }
+                        }}
+                    >
+                        {playing ? "Pause" : "Play"}
+                    </button>
+                    <button
+                        onClick={() => {
+                            setPlaying(false);
+                            setTick((t) => Math.min(t + 1, lastTick));
+                        }}
+                    >
+                        Step
+                    </button>
+                    <button onClick={restart}>Reset</button>
+                </div>
+                <label className="field">
+                    <span>Speed (ticks/s)</span>
+                    <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>
+                        {SPEEDS.map((s) => (
+                            <option key={s} value={s}>
+                                {s}
+                            </option>
+                        ))}
+                    </select>
+                </label>
             </header>
-            <div className="layout">
-                <div className="stage">
-                    {showBaseline && (
+
+            <main className="main">
+                <section className="left">
+                    <div className="stage" style={stageStyle}>
+                        {showBaseline && (
+                            <Replay
+                                state={frame(baseline)}
+                                title={`${BASELINE.label} (baseline)`}
+                                selectedDriverId={selectedDriverId}
+                                onSelectDriver={setSelectedDriverId}
+                            />
+                        )}
                         <Replay
-                            state={frame(baseline)}
-                            title={`${BASELINE.label} (baseline)`}
+                            state={selectedFrame}
+                            title={differs ? selectedLabel : BASELINE.label}
                             selectedDriverId={selectedDriverId}
                             onSelectDriver={setSelectedDriverId}
                         />
-                    )}
-                    <Replay
-                        state={selectedFrame}
-                        title={differs ? selectedLabel : BASELINE.label}
-                        selectedDriverId={selectedDriverId}
-                        onSelectDriver={setSelectedDriverId}
-                    />
-                </div>
-                <aside>
-                    <label>
-                        Seed
-                        <input
-                            type="number"
-                            min={0}
-                            value={seed}
-                            onChange={(e) => {
-                                const n = Number(e.target.value);
-                                if (Number.isInteger(n) && n >= 0) {
-                                    setSeed(n);
-                                    restart();
-                                }
-                            }}
-                        />
-                    </label>
-                    <label>
-                        Load (demand vs driver capacity)
-                        <select
-                            value={load}
-                            onChange={(e) => {
-                                setLoad(Number(e.target.value));
-                                restart();
-                            }}
-                        >
-                            {LOADS.map((l) => (
-                                <option key={l} value={l}>
-                                    {Math.round(l * 100)}%
-                                </option>
-                            ))}
-                        </select>
-                    </label>
-                    <label>
-                        Strategy
-                        <select
-                            value={strategyId}
-                            onChange={(e) => {
-                                setStrategyId(e.target.value);
-                                restart();
-                            }}
-                        >
-                            {strategyRegistry.map((s) => (
-                                <option key={s.id} value={s.id}>
-                                    {s.label}
-                                </option>
-                            ))}
-                        </select>
-                    </label>
-                    {differs && (
-                        <label className="check">
-                            <input
-                                type="checkbox"
-                                checked={comparing}
-                                onChange={(e) => setComparing(e.target.checked)}
-                            />
-                            Show the baseline run next to it
-                        </label>
-                    )}
-                    <div className="buttons">
-                        <button
-                            onClick={() => {
-                                if (playing) {
-                                    setPlaying(false);
-                                } else {
-                                    if (tick >= lastTick) setTick(0);
-                                    setPlaying(true);
-                                }
-                            }}
-                        >
-                            {playing ? "Pause" : "Play"}
-                        </button>
-                        <button
-                            onClick={() => {
-                                setPlaying(false);
-                                setTick((t) => Math.min(t + 1, lastTick));
-                            }}
-                        >
-                            Step
-                        </button>
-                        <button onClick={restart}>Reset</button>
                     </div>
-                    <label>
-                        Speed (ticks per second)
-                        <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>
-                            {SPEEDS.map((s) => (
-                                <option key={s} value={s}>
-                                    {s}
-                                </option>
-                            ))}
-                        </select>
-                    </label>
-                    <label>
-                        Tick {tick} / {lastTick}
-                        <input
-                            type="range"
-                            min={0}
-                            max={lastTick}
-                            value={tick}
-                            onChange={(e) => {
-                                setPlaying(false);
-                                setTick(Number(e.target.value));
-                            }}
-                        />
-                    </label>
-                    {counts !== null && (
-                        <dl>
-                            <dt>Orders waiting for a driver</dt>
-                            <dd>{counts.waitingForDriver}</dd>
-                            <dt>Orders in progress</dt>
-                            <dd>{counts.inProgress}</dd>
-                            <dt>Delivered</dt>
-                            <dd>{counts.delivered}</dd>
-                            <dt>Not yet arrived</dt>
-                            <dd>{counts.notYetArrived}</dd>
-                            <dt>Idle drivers</dt>
-                            <dd>{counts.idleDrivers}</dd>
-                            <dt>Drivers waiting at a restaurant</dt>
-                            <dd>{counts.driversWaitingAtRestaurant}</dd>
-                        </dl>
-                    )}
-                    {!selected.completed && (
-                        <p className="warning">Run stopped at the tick limit before every order finished.</p>
-                    )}
+                    <ul className="legend">
+                        <li><span className="sw cook" />kitchen cooking</li>
+                        <li><span className="sw ready" />food ready</li>
+                        <li><span className="sw ring" />driver waiting for food</li>
+                        <li><span className="sw idle" />idle driver</li>
+                        <li><span className="sw busy" />busy driver</li>
+                    </ul>
+                </section>
+                <aside className="side">
+                    <MetricsPanel
+                        cards={buildCards(selectedMetrics, differs ? baselineMetrics : null)}
+                        baselineLabel={differs ? BASELINE.label : null}
+                    />
+                    <DriverPanel info={driverInfo} />
+                    <EventFeed events={feed} />
                 </aside>
-            </div>
-            <div className="details">
-                <DriverPanel info={driverInfo} />
-                <EventFeed events={feed} />
-            </div>
-            <MetricsPanel
-                cards={buildCards(selectedMetrics, differs ? baselineMetrics : null)}
-                baselineLabel={differs ? BASELINE.label : null}
-            />
+            </main>
+
+            <footer className="timeline">
+                <input
+                    type="range"
+                    aria-label="Timeline"
+                    min={0}
+                    max={lastTick}
+                    value={tick}
+                    onChange={(e) => {
+                        setPlaying(false);
+                        setTick(Number(e.target.value));
+                    }}
+                />
+                <span className="readout">
+                    tick {tick} / {lastTick}
+                </span>
+                {counts !== null && (
+                    <div className="counts">
+                        <span><b>{counts.waitingForDriver}</b> waiting for a driver</span>
+                        <span><b>{counts.inProgress}</b> in progress</span>
+                        <span><b>{counts.delivered}</b> delivered</span>
+                        <span><b>{counts.notYetArrived}</b> upcoming</span>
+                        <span><b>{counts.idleDrivers}</b> idle drivers</span>
+                        <span className={counts.driversWaitingAtRestaurant > 0 ? "attn" : ""}>
+                            <b>{counts.driversWaitingAtRestaurant}</b> waiting at a restaurant
+                        </span>
+                    </div>
+                )}
+                {!selected.completed && (
+                    <p className="warning">Run stopped at the tick limit before every order finished.</p>
+                )}
+            </footer>
         </div>
     );
 }

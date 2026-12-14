@@ -4,7 +4,7 @@ type Props = { events: SimEvent[] };
 
 export function EventFeed({ events }: Props) {
     return (
-        <section className="panel">
+        <section className="panel feed-panel">
             <h2>Recent events</h2>
             {events.length === 0 ? (
                 <p className="muted">Nothing has happened yet. Press Play or Step.</p>
