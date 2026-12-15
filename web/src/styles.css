@@ -42,7 +42,15 @@ button:hover { border-color: #2c3947; background: #141c25; }
 .replay figcaption { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 /* The box is sized by the grid, and the square canvas fits inside it using container units */
 .canvas-box { container-type: size; min-height: 0; min-width: 0; display: grid; place-items: center; }
-.canvas-box canvas { width: min(100cqw, 100cqh); height: min(100cqw, 100cqh); display: block; border: 1px solid var(--line); border-radius: 6px; }
+.canvas-stack { position: relative; width: min(100cqw, 100cqh); height: min(100cqw, 100cqh); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--bg); }
+.canvas-stack canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 1; }
+.map-backdrop { position: absolute; inset: 0; z-index: 0; background: var(--bg); }
+/* darken the standard light tiles so the overlay stands out */
+.map-backdrop .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.82) contrast(0.92) saturate(0.5); opacity: 0.6; }
+.map-credit { position: absolute; right: 6px; bottom: 4px; z-index: 2; font-size: 10px; color: var(--muted); background: rgba(11, 15, 20, 0.75); padding: 1px 5px; border-radius: 3px; text-decoration: none; }
+.map-credit:hover { color: var(--text); }
+.below { display: grid; gap: 4px; }
+.map-note { margin: 0; font-size: 12px; color: var(--muted); }
 
 .legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--muted); }
 .sw { display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; }

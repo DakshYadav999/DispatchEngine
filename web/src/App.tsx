@@ -15,6 +15,7 @@ import { MetricsPanel } from "./MetricsPanel";
 import { Replay } from "./Replay";
 import { describeDriver } from "./driverView";
 import { deriveAllEvents, recentEvents } from "./events";
+import { VIEW_OPTIONS, resolveView } from "./geo";
 import { buildCards } from "./metricsView";
 import { actionForKey } from "./shortcuts";
 import { countState } from "./stateCounts";
@@ -43,10 +44,13 @@ export function App() {
     const [load, setLoad] = useState(0.8);
     const [strategyId, setStrategyId] = useState(BASELINE.id);
     const [comparing, setComparing] = useState(true);
+    const [view, setView] = useState("map:moradabad");
     const [tick, setTick] = useState(0);
     const [playing, setPlaying] = useState(false);
     const [speed, setSpeed] = useState(4);
     const [selectedDriverId, setSelectedDriverId] = useState<string | null>(null);
+
+    const { backdrop, geo } = resolveView(view);
 
     // Both runs use the same seed, so they start from exactly the same world.
     const selected = useMemo(() => simulate(seed, load, strategyId), [seed, load, strategyId]);
@@ -170,6 +174,16 @@ export function App() {
                         ))}
                     </select>
                 </label>
+                <label className="field">
+                    <span>Backdrop</span>
+                    <select value={view} onChange={(e) => setView(e.target.value)}>
+                        {VIEW_OPTIONS.map((o) => (
+                            <option key={o.value} value={o.value}>
+                                {o.label}
+                            </option>
+                        ))}
+                    </select>
+                </label>
                 {differs && (
                     <label className="check">
                         <input
@@ -225,6 +239,8 @@ export function App() {
                                 title={`${BASELINE.label} (baseline)`}
                                 selectedDriverId={selectedDriverId}
                                 onSelectDriver={setSelectedDriverId}
+                                backdrop={backdrop}
+                                geo={geo}
                             />
                         )}
                         <Replay
@@ -232,15 +248,26 @@ export function App() {
                             title={differs ? selectedLabel : BASELINE.label}
                             selectedDriverId={selectedDriverId}
                             onSelectDriver={setSelectedDriverId}
+                            backdrop={backdrop}
+                            geo={geo}
                         />
                     </div>
-                    <ul className="legend">
-                        <li><span className="sw cook" />kitchen cooking</li>
-                        <li><span className="sw ready" />food ready</li>
-                        <li><span className="sw ring" />driver waiting for food</li>
-                        <li><span className="sw idle" />idle driver</li>
-                        <li><span className="sw busy" />busy driver</li>
-                    </ul>
+                    <div className="below">
+                        <ul className="legend">
+                            <li><span className="sw cook" />kitchen cooking</li>
+                            <li><span className="sw ready" />food ready</li>
+                            <li><span className="sw ring" />driver waiting for food</li>
+                            <li><span className="sw idle" />idle driver</li>
+                            <li><span className="sw busy" />busy driver</li>
+                        </ul>
+                        {backdrop === "map" && (
+                            <p className="map-note">
+                                {geo.label} backdrop. One grid cell is about {Math.round(geo.kmPerUnit * 1000)} m
+                                (a display assumption). Drivers move in straight lines, so routes do not follow
+                                roads.
+                            </p>
+                        )}
+                    </div>
                 </section>
                 <aside className="side">
                     <MetricsPanel
