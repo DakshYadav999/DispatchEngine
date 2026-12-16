@@ -12,7 +12,7 @@ export type GeoSetup = {
 
 // Approximate city-centre coordinates. Edit these to point the map at a different neighbourhood.
 export const GEO_PRESETS: readonly GeoSetup[] = [
-    { id: "moradabad", label: "Moradabad", center: { lat: 28.8386, lng: 78.7733 }, kmPerUnit: 0.25 },
+        { id: "moradabad", label: "Moradabad (city centre)", center: { lat: 28.8386, lng: 78.7733 }, kmPerUnit: 0.25 },
     { id: "bengaluru", label: "Bengaluru (Indiranagar)", center: { lat: 12.9719, lng: 77.6412 }, kmPerUnit: 0.25 },
     { id: "delhi", label: "Delhi (Connaught Place)", center: { lat: 28.6315, lng: 77.2167 }, kmPerUnit: 0.25 }
 ];
@@ -59,4 +59,11 @@ export function resolveView(value: string): View {
         if (geo !== undefined) return { backdrop: "map", geo };
     }
     return { backdrop: "grid", geo: GEO_PRESETS[0]! };
+}
+
+export const DEFAULT_VIEW = "map:moradabad";
+
+// "?map=off" starts on the plain grid, a manual switch if the map ever causes trouble.
+export function initialView(search: string): string {
+    return new URLSearchParams(search).get("map") === "off" ? "grid" : DEFAULT_VIEW;
 }

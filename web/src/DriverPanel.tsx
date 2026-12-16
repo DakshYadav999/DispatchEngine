@@ -21,7 +21,7 @@ export function DriverPanel({ info }: Props) {
                 <dd>{info.orderId ?? "none"}</dd>
                 {info.etaTicks !== null && info.phase !== "waiting at restaurant" && (
                     <>
-                        <dt>ETA to target (ticks)</dt>
+                        <dt>Straight-line ETA (ticks)</dt>
                         <dd>{info.etaTicks}</dd>
                     </>
                 )}

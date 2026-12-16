@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { GEO_PRESETS, VIEW_OPTIONS, gridToLatLng, latLngToGrid, resolveView, type GeoSetup, type LatLng } from "./geo";
+import { GEO_PRESETS, VIEW_OPTIONS, gridToLatLng, initialView, latLngToGrid, resolveView, type GeoSetup, type LatLng } from "./geo";
 
 const GRID = { width: 20, height: 20 };
 const geo: GeoSetup = {
@@ -77,5 +77,13 @@ describe("presets and views", () => {
         expect(delhi.geo.id).toBe("delhi");
         expect(resolveView("map:nowhere").backdrop).toBe("grid");
         expect(resolveView("nonsense").backdrop).toBe("grid");
+    });
+});
+describe("initialView", () => {
+    it("starts on the map by default and on the plain grid with ?map=off", () => {
+        expect(initialView("")).toBe("map:moradabad");
+        expect(initialView("?map=off")).toBe("grid");
+        expect(initialView("?seed=3&map=off")).toBe("grid");
+        expect(initialView("?map=on")).toBe("map:moradabad");
     });
 });

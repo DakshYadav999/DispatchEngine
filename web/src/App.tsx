@@ -15,7 +15,7 @@ import { MetricsPanel } from "./MetricsPanel";
 import { Replay } from "./Replay";
 import { describeDriver } from "./driverView";
 import { deriveAllEvents, recentEvents } from "./events";
-import { VIEW_OPTIONS, resolveView } from "./geo";
+import { VIEW_OPTIONS, initialView, resolveView } from "./geo";
 import { buildCards } from "./metricsView";
 import { actionForKey } from "./shortcuts";
 import { countState } from "./stateCounts";
@@ -44,13 +44,16 @@ export function App() {
     const [load, setLoad] = useState(0.8);
     const [strategyId, setStrategyId] = useState(BASELINE.id);
     const [comparing, setComparing] = useState(true);
-    const [view, setView] = useState("map:moradabad");
+    const [view, setView] = useState(() => initialView(window.location.search));
+    const [mapFailed, setMapFailed] = useState(false);
     const [tick, setTick] = useState(0);
     const [playing, setPlaying] = useState(false);
     const [speed, setSpeed] = useState(4);
     const [selectedDriverId, setSelectedDriverId] = useState<string | null>(null);
 
-    const { backdrop, geo } = resolveView(view);
+    const resolved = resolveView(view);
+    const geo = resolved.geo;
+    const backdrop = mapFailed ? "grid" : resolved.backdrop;
 
     // Both runs use the same seed, so they start from exactly the same world.
     const selected = useMemo(() => simulate(seed, load, strategyId), [seed, load, strategyId]);
@@ -176,7 +179,13 @@ export function App() {
                 </label>
                 <label className="field">
                     <span>Backdrop</span>
-                    <select value={view} onChange={(e) => setView(e.target.value)}>
+                    <select
+                        value={view}
+                        onChange={(e) => {
+                            setView(e.target.value);
+                            setMapFailed(false);
+                        }}
+                    >
                         {VIEW_OPTIONS.map((o) => (
                             <option key={o.value} value={o.value}>
                                 {o.label}
@@ -241,6 +250,7 @@ export function App() {
                                 onSelectDriver={setSelectedDriverId}
                                 backdrop={backdrop}
                                 geo={geo}
+                                onMapUnavailable={() => setMapFailed(true)}
                             />
                         )}
                         <Replay
@@ -250,6 +260,7 @@ export function App() {
                             onSelectDriver={setSelectedDriverId}
                             backdrop={backdrop}
                             geo={geo}
+                            onMapUnavailable={() => setMapFailed(true)}
                         />
                     </div>
                     <div className="below">
@@ -260,11 +271,17 @@ export function App() {
                             <li><span className="sw idle" />idle driver</li>
                             <li><span className="sw busy" />busy driver</li>
                         </ul>
+                        {mapFailed && (
+                            <p className="map-note warn">
+                                Map tiles could not be loaded, so the plain grid is shown. The simulation is
+                                unaffected. Choose a map backdrop again to retry.
+                            </p>
+                        )}
                         {backdrop === "map" && (
                             <p className="map-note">
-                                {geo.label} backdrop. One grid cell is about {Math.round(geo.kmPerUnit * 1000)} m
-                                (a display assumption). Drivers move in straight lines, so routes do not follow
-                                roads.
+                                {geo.label} backdrop. 1 cell is about {Math.round(geo.kmPerUnit * 1000)} m and
+                                1 tick about 1 minute (both display assumptions). Drivers move in straight lines,
+                                so distances and ETAs are straight-line, not road-routed.
                             </p>
                         )}
                     </div>

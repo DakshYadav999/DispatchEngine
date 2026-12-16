@@ -13,9 +13,20 @@ type Props = {
     onSelectDriver: (id: string | null) => void;
     backdrop: Backdrop;
     geo: GeoSetup;
+    onMapUnavailable?: () => void;
 };
 
-export function Replay({ state, title, selectedDriverId, onSelectDriver, backdrop, geo }: Props) {
+const ignore = (): void => {};
+
+export function Replay({
+    state,
+    title,
+    selectedDriverId,
+    onSelectDriver,
+    backdrop,
+    geo,
+    onMapUnavailable
+}: Props) {
     const ref = useRef<HTMLCanvasElement | null>(null);
 
     // Draw at device resolution so the picture stays sharp on high-DPI screens.
@@ -47,7 +58,9 @@ export function Replay({ state, title, selectedDriverId, onSelectDriver, backdro
             <figcaption>{title}</figcaption>
             <div className="canvas-box">
                 <div className="canvas-stack">
-                    {backdrop === "map" && <MapBackdrop geo={geo} />}
+                    {backdrop === "map" && (
+                        <MapBackdrop geo={geo} onUnavailable={onMapUnavailable ?? ignore} />
+                    )}
                     <canvas
                         ref={ref}
                         width={pixels}

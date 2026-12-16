@@ -103,3 +103,4 @@ button:hover { border-color: #2c3947; background: #141c25; }
   .side { grid-template-rows: auto; }
   .feed-panel { max-height: 260px; }
 }
+.map-note.warn { color: var(--accent); }
