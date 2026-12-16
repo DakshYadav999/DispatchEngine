@@ -223,7 +223,7 @@ export function App() {
                             setTick((t) => Math.min(t + 1, lastTick));
                         }}
                     >
-                        Step
+                        Stop
                     </button>
                     <button onClick={restart}>Reset</button>
                 </div>
