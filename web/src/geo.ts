@@ -1,5 +1,5 @@
 import type { Point } from "@dispatchlab/engine";
-
+import type { Backdrop } from "./drawState";
 export type LatLng = { lat: number; lng: number };
 export type GridSize = { width: number; height: number };
 
@@ -12,7 +12,7 @@ export type GeoSetup = {
 
 // Approximate city-centre coordinates. Edit these to point the map at a different neighbourhood.
 export const GEO_PRESETS: readonly GeoSetup[] = [
-        { id: "moradabad", label: "Moradabad (city centre)", center: { lat: 28.8386, lng: 78.7733 }, kmPerUnit: 0.25 },
+    { id: "moradabad", label: "Moradabad (city centre)", center: { lat: 28.8386, lng: 78.7733 }, kmPerUnit: 0.25 },
     { id: "bengaluru", label: "Bengaluru (Indiranagar)", center: { lat: 12.9719, lng: 77.6412 }, kmPerUnit: 0.25 },
     { id: "delhi", label: "Delhi (Connaught Place)", center: { lat: 28.6315, lng: 77.2167 }, kmPerUnit: 0.25 }
 ];
@@ -44,16 +44,18 @@ export function latLngToGrid(ll: LatLng, grid: GridSize, geo: GeoSetup): Point {
     };
 }
 
-export type View = { backdrop: "grid" | "map"; geo: GeoSetup };
+export type View = { backdrop: Backdrop; geo: GeoSetup };
 export type ViewOption = { value: string; label: string };
 
 export const VIEW_OPTIONS: readonly ViewOption[] = [
     { value: "grid", label: "Plain grid" },
+    { value: "roads", label: "Road network (synthetic)" },
     ...GEO_PRESETS.map((g) => ({ value: `map:${g.id}`, label: `Map: ${g.label}` }))
 ];
 
 // Anything unrecognised falls back to the plain grid, which works offline.
 export function resolveView(value: string): View {
+    if (value === "roads") return { backdrop: "roads", geo: GEO_PRESETS[0]! };
     if (value.startsWith("map:")) {
         const geo = GEO_PRESETS.find((g) => `map:${g.id}` === value);
         if (geo !== undefined) return { backdrop: "map", geo };

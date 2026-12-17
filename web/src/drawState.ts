@@ -1,10 +1,9 @@
-import type { Driver, SimulationState } from "@dispatchlab/engine";
-
+import type { Driver, RoadNetwork, SimulationState } from "@dispatchlab/engine";
 export const WORLD = { width: 20, height: 20 };
 export const CANVAS_SIZE = 600;
 const PADDING = 30;
 
-export type Backdrop = "grid" | "map";
+export type Backdrop = "grid" | "map" | "roads";
 
 const COLORS = {
     background: "#0b0f14",
@@ -17,7 +16,9 @@ const COLORS = {
     restaurant: "#e0a030",
     customer: "#d7dee6",
     outline: "#0b0f14",
-    area: "rgba(224, 160, 48, 0.45)"
+    area: "rgba(224, 160, 48, 0.45)",
+    roadMinor: "#1c2631",
+    roadMajor: "#2b3a4b"
 };
 
 const PX_PER_UNIT_X = (CANVAS_SIZE - 2 * PADDING) / WORLD.width;
@@ -40,15 +41,39 @@ export function sy(worldY: number): number {
     return PADDING + worldY * PX_PER_UNIT_Y;
 }
 
+function drawRoads(ctx: CanvasRenderingContext2D, network: RoadNetwork): void {
+    ctx.lineCap = "round";
+    for (const major of [false, true]) {
+        ctx.strokeStyle = major ? COLORS.roadMajor : COLORS.roadMinor;
+        ctx.lineWidth = major ? 6 : 3;
+        for (const e of network.edges) {
+            if (e.major !== major) continue;
+            const a = network.nodes[e.a]!;
+            const b = network.nodes[e.b]!;
+            ctx.beginPath();
+            ctx.moveTo(sx(a.x), sy(a.y));
+            ctx.lineTo(sx(b.x), sy(b.y));
+            ctx.stroke();
+        }
+    }
+    ctx.lineCap = "butt";
+}
+
+
 export function drawState(
     ctx: CanvasRenderingContext2D,
     state: SimulationState,
     selectedId: string | null = null,
-    backdrop: Backdrop = "grid"
+    backdrop: Backdrop = "grid",
+    network: RoadNetwork | null = null
 ): void {
     ctx.setLineDash([]);
 
-    if (backdrop === "map") {
+        if (backdrop === "roads" && network !== null) {
+        ctx.fillStyle = COLORS.background;
+        ctx.fillRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+        drawRoads(ctx, network);
+        } else if (backdrop === "map") {
         // transparent, so the map shows through; mark the simulated area
         ctx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
         ctx.strokeStyle = COLORS.area;

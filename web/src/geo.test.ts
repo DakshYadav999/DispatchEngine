@@ -67,7 +67,7 @@ describe("presets and views", () => {
 
     it("offers the plain grid first and one map per preset", () => {
         expect(VIEW_OPTIONS[0]!.value).toBe("grid");
-        expect(VIEW_OPTIONS).toHaveLength(GEO_PRESETS.length + 1);
+        expect(VIEW_OPTIONS).toHaveLength(GEO_PRESETS.length + 2);
     });
 
     it("resolves known views and falls back to the grid for unknown ones", () => {
@@ -77,6 +77,7 @@ describe("presets and views", () => {
         expect(delhi.geo.id).toBe("delhi");
         expect(resolveView("map:nowhere").backdrop).toBe("grid");
         expect(resolveView("nonsense").backdrop).toBe("grid");
+        expect(resolveView("roads").backdrop).toBe("roads");
     });
 });
 describe("initialView", () => {

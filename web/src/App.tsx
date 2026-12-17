@@ -7,7 +7,9 @@ import {
     runSimulation,
     strategyRegistry,
     type RunResult,
-    type SimulationState
+    type SimulationState,
+    defaultRoadConfig,
+    generateRoadNetwork,
 } from "@dispatchlab/engine";
 import { DriverPanel } from "./DriverPanel";
 import { EventFeed } from "./EventFeed";
@@ -25,6 +27,7 @@ const PREP = { minPrep: 5, maxPrep: 25, predictionNoise: 3, predictionBias: 0 };
 const MAX_TICKS = 3000;
 const SPEEDS = [1, 4, 12];
 const LOADS = [0.6, 0.8, 0.95];
+const ROAD_SEED = 7;
 const DRIVER_SPEED = 1; // the engine's default speed, used here for ETAs
 const BASELINE = strategyRegistry[0]!;
 
@@ -51,6 +54,7 @@ export function App() {
     const [speed, setSpeed] = useState(4);
     const [selectedDriverId, setSelectedDriverId] = useState<string | null>(null);
 
+    const roads = useMemo(() => generateRoadNetwork(defaultRoadConfig(ROAD_SEED)), []);
     const resolved = resolveView(view);
     const geo = resolved.geo;
     const backdrop = mapFailed ? "grid" : resolved.backdrop;
@@ -250,6 +254,7 @@ export function App() {
                                 onSelectDriver={setSelectedDriverId}
                                 backdrop={backdrop}
                                 geo={geo}
+                                network={roads}
                                 onMapUnavailable={() => setMapFailed(true)}
                             />
                         )}
@@ -260,6 +265,7 @@ export function App() {
                             onSelectDriver={setSelectedDriverId}
                             backdrop={backdrop}
                             geo={geo}
+                            network={roads}
                             onMapUnavailable={() => setMapFailed(true)}
                         />
                     </div>
@@ -282,6 +288,11 @@ export function App() {
                                 {geo.label} backdrop. 1 cell is about {Math.round(geo.kmPerUnit * 1000)} m and
                                 1 tick about 1 minute (both display assumptions). Drivers move in straight lines,
                                 so distances and ETAs are straight-line, not road-routed.
+                            </p>
+                        )}
+                        {backdrop === "roads" && (
+                            <p className="map-note">
+                                Synthetic road network (preview). Drivers do not follow these roads yet: routing is the next task.
                             </p>
                         )}
                     </div>

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { MouseEvent } from "react";
-import type { SimulationState } from "@dispatchlab/engine";
+import type { RoadNetwork, SimulationState } from "@dispatchlab/engine";
 import { CANVAS_SIZE, drawState, type Backdrop } from "./drawState";
 import type { GeoSetup } from "./geo";
 import { driverAtPoint } from "./hitTest";
@@ -14,6 +14,7 @@ type Props = {
     backdrop: Backdrop;
     geo: GeoSetup;
     onMapUnavailable?: () => void;
+    network?: RoadNetwork | null;
 };
 
 const ignore = (): void => {};
@@ -25,7 +26,8 @@ export function Replay({
     onSelectDriver,
     backdrop,
     geo,
-    onMapUnavailable
+    onMapUnavailable,
+    network
 }: Props) {
     const ref = useRef<HTMLCanvasElement | null>(null);
 
@@ -40,8 +42,8 @@ export function Replay({
         if (ctx === null) return;
         const scale = pixels / CANVAS_SIZE;
         ctx.setTransform(scale, 0, 0, scale, 0, 0);
-        drawState(ctx, state, selectedDriverId, backdrop);
-    }, [state, selectedDriverId, pixels, backdrop]);
+        drawState(ctx, state, selectedDriverId, backdrop, network ?? null);
+    }, [state, selectedDriverId, pixels, backdrop, network]);
 
     function handleClick(e: MouseEvent<HTMLCanvasElement>): void {
         const canvas = ref.current;
