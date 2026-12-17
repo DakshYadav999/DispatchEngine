@@ -46,8 +46,13 @@ export function assignOrders(
     state: SimulationState,
     strategy: AssignmentStrategy = nearestDriverStrategy
 ): SimulationState {
+        // On a road network, an order whose customer cannot be reached from its restaurant could never
+    // be delivered, so it is never assigned. It stays "created" and counts as unassigned.
+    const deliverable = (o: Order): boolean =>
+        state.network === undefined ||
+        Number.isFinite(networkDistance(state.network, o.pickup, o.dropoff));
     const waiting = state.orders.filter(
-        (o) => o.status === "created" && o.createdAt <= state.time
+        (o) => o.status === "created" && o.createdAt <= state.time && deliverable(o)
     );
     const idle = state.drivers.filter((d) => d.status === "idle");
 

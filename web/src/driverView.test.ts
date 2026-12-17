@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { addDriver, addOrder, createEmptyState, runSimulation } from "@dispatchlab/engine";
+import { addDriver, addOrder, createEmptyState,buildNetwork, runSimulation } from "@dispatchlab/engine";
 import { describeDriver } from "./driverView";
 
 function history() {
@@ -55,5 +55,33 @@ describe("describeDriver", () => {
     it("returns null for an unknown driver and rejects a bad speed", () => {
         expect(describeDriver(h[0]!, "nobody", 1)).toBeNull();
         expect(() => describeDriver(h[0]!, "d1", 0)).toThrow();
+    });
+});
+describe("describeDriver on roads", () => {
+    const A = { x: 0, y: 0 };
+    const B = { x: 0, y: 4 };
+    const C = { x: 3, y: 4 };
+    const D = { x: 3, y: 0 };
+    const net = buildNetwork([A, B, C, D], [[0, 1], [1, 2], [2, 3]]); // a U-shaped road
+
+    function roadHistory() {
+        let s = createEmptyState();
+        s = addDriver(s, { id: "d1", location: A });
+        s = addOrder(s, { id: "o1", pickup: D, dropoff: A });
+        return runSimulation({ ...s, network: net }, { maxTicks: 100 }).history;
+    }
+
+    it("measures the ETA along the remaining road, not the straight line", () => {
+        const h = roadHistory();
+        expect(describeDriver(h[1]!, "d1", 1)!.etaTicks).toBe(10); // 3 + 3 + 4 left, straight line would be 3
+        expect(describeDriver(h[4]!, "d1", 1)!.etaTicks).toBe(7);  // at the first corner: 3 + 4 left
+    });
+
+    it("uses the road distance to the customer after pickup, and scales with speed", () => {
+        const h = roadHistory();
+        const info = describeDriver(h[11]!, "d1", 1)!;
+        expect(info.phase).toBe("to customer");
+        expect(info.etaTicks).toBe(11);
+        expect(describeDriver(h[11]!, "d1", 2)!.etaTicks).toBe(6);
     });
 });
