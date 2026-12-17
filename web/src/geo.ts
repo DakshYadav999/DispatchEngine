@@ -48,9 +48,9 @@ export type View = { backdrop: Backdrop; geo: GeoSetup };
 export type ViewOption = { value: string; label: string };
 
 export const VIEW_OPTIONS: readonly ViewOption[] = [
-    { value: "grid", label: "Plain grid" },
-    { value: "roads", label: "Road network (synthetic)" },
-    ...GEO_PRESETS.map((g) => ({ value: `map:${g.id}`, label: `Map: ${g.label}` }))
+    { value: "roads", label: "Roads (drivers follow streets)" },
+    { value: "grid", label: "Plain grid (straight-line)" },
+    ...GEO_PRESETS.map((g) => ({ value: `map:${g.id}`, label: `Map: ${g.label} (straight-line)` }))
 ];
 
 // Anything unrecognised falls back to the plain grid, which works offline.
@@ -63,7 +63,7 @@ export function resolveView(value: string): View {
     return { backdrop: "grid", geo: GEO_PRESETS[0]! };
 }
 
-export const DEFAULT_VIEW = "map:moradabad";
+export const DEFAULT_VIEW = "roads";
 
 // "?map=off" starts on the plain grid, a manual switch if the map ever causes trouble.
 export function initialView(search: string): string {

@@ -1,8 +1,7 @@
 import { nearestDriverStrategy, type AssignmentStrategy } from "./assignment.js";
-import { findNearestDriver } from "./assignment.js";
-import type { SimulationState, Order, Driver } from "./types.js";
-import { moveToward } from "./geometry.js";
-
+import { moveAlong, moveToward, type Point } from "./geometry.js";
+import { networkDistance, networkPath, type RoadNetwork } from "./roads.js";
+import type { Driver, Order, SimulationState } from "./types.js";
 export function tick(
     state: SimulationState,
     driverSpeed: number = 1,
@@ -56,9 +55,13 @@ export function assignOrders(
         return { ...state };
     }
 
-const assignments = strategy(waiting.map(hideTruth), idle, state.time, {
-    predictionErrors: observedPredictionErrors(state)
-});
+    const network = state.network;
+    const assignments = strategy(waiting.map(hideTruth), idle, state.time, {
+        predictionErrors: observedPredictionErrors(state),
+        ...(network === undefined
+            ? {}
+            : { distance: (a: Point, b: Point) => networkDistance(network, a, b) })
+    });
 
     // Never trust a strategy: check its answer before applying it.
     const waitingIds = new Set(waiting.map((o) => o.id));
@@ -99,6 +102,19 @@ const assignments = strategy(waiting.map(hideTruth), idle, state.time, {
 
 // for...in gives array property keys as strings ("0", "1", etc.).
 // for...of gives the actual array elements.
+function withRoute(driver: Driver, route: Point[] | undefined): Driver {
+    const { route: _previous, ...rest } = driver;
+    return route === undefined ? rest : { ...rest, route };
+}
+
+// The intersections to drive through to reach `target`, ending exactly on it.
+function planRoute(network: RoadNetwork, from: Point, target: Point): Point[] {
+    const path = networkPath(network, from, target);
+    const last = path[path.length - 1] ?? from;
+    if (last.x !== target.x || last.y !== target.y) path.push({ x: target.x, y: target.y });
+    return path;
+}
+
 export function advanceDeliveries(
     state: SimulationState,
     driverSpeed: number
@@ -116,15 +132,28 @@ export function advanceDeliveries(
         const driver = workingDrivers.find(
             (currentDriver) => currentDriver.id === order.driverId
         );
-
         if (!driver) {
             updatedOrders.push(order);
             continue;
         }
 
         const target = order.status === "assigned" ? order.pickup : order.dropoff;
-        const newLocation = moveToward(driver.location, target, driverSpeed);
-        const arrived = newLocation.x === target.x && newLocation.y === target.y;
+
+        let newLocation: Point;
+        let remaining: Point[] | undefined;
+        if (state.network === undefined) {
+            newLocation = moveToward(driver.location, target, driverSpeed);
+            remaining = undefined;
+        } else {
+            const leg = driver.route ?? planRoute(state.network, driver.location, target);
+            const moved = moveAlong(driver.location, leg, driverSpeed);
+            newLocation = moved.location;
+            remaining = moved.route;
+        }
+        const arrived =
+            remaining === undefined
+                ? newLocation.x === target.x && newLocation.y === target.y
+                : remaining.length === 0;
 
         let newOrderStatus: Order["status"] = order.status;
         let newDriverStatus: Driver["status"] = driver.status;
@@ -154,14 +183,20 @@ export function advanceDeliveries(
             idleUpdate = { idleSince: completionTime };
         }
 
+        // a finished leg clears the route, so the next leg is planned fresh
+        const nextRoute = newOrderStatus === order.status ? remaining : undefined;
+
         workingDrivers = workingDrivers.map((currentDriver) => {
             if (currentDriver.id === driver.id) {
-                return {
-                    ...currentDriver,
-                    location: newLocation,
-                    status: newDriverStatus,
-                    ...idleUpdate
-                };
+                return withRoute(
+                    {
+                        ...currentDriver,
+                        location: newLocation,
+                        status: newDriverStatus,
+                        ...idleUpdate
+                    },
+                    nextRoute
+                );
             }
             return currentDriver;
         });

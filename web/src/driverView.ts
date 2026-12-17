@@ -1,4 +1,4 @@
-import { distance, type Point, type SimulationState } from "@dispatchlab/engine";
+import { distance, networkDistance, type Point, type SimulationState } from "@dispatchlab/engine";
 
 export type DriverPhase =
     | "idle"
@@ -25,6 +25,23 @@ export function describeDriver(
     speed: number
 ): DriverInfo | null {
     if (!(speed > 0)) throw new RangeError(`speed must be > 0, got ${speed}`);
+
+        const network = state.network;
+    // Remaining road length when a route is planned, otherwise the world's distance.
+    const travel = (d: { location: Point; route?: Point[] }, target: Point): number => {
+        if (d.route !== undefined) {
+            let total = 0;
+            let previous = d.location;
+            for (const p of d.route) {
+                total += distance(previous, p);
+                previous = p;
+            }
+            return total;
+        }
+        return network === undefined
+            ? distance(d.location, target)
+            : networkDistance(network, d.location, target);
+    };
 
     const driver = state.drivers.find((d) => d.id === driverId);
     if (driver === undefined) return null;
@@ -58,7 +75,7 @@ export function describeDriver(
             phase: "to customer",
             location,
             orderId: active.id,
-            etaTicks: Math.ceil(distance(driver.location, active.dropoff) / speed),
+            etaTicks: Math.ceil(travel(driver, active.dropoff) / speed),
             foodReadyIn: null,
             idleFor: null,
             deliveriesDone
@@ -83,7 +100,7 @@ export function describeDriver(
         phase: "to restaurant",
         location,
         orderId: active.id,
-        etaTicks: Math.ceil(distance(driver.location, active.pickup) / speed),
+        etaTicks: Math.ceil(travel(driver, active.pickup) / speed),
         foodReadyIn: null,
         idleFor: null,
         deliveriesDone

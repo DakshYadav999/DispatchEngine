@@ -16,7 +16,7 @@ export function createScoringStrategy(options: ScoringOptions): AssignmentStrate
         throw new RangeError(`idleWeight must be a number >= 0, got ${idleWeight}`);
     }
 
-    return (waitingOrders, idleDrivers, time) => {
+    return (waitingOrders, idleDrivers, time, context) => {
         let available = idleDrivers;
         const assignments: Assignment[] = [];
 
@@ -26,7 +26,7 @@ export function createScoringStrategy(options: ScoringOptions): AssignmentStrate
 
             for (const driver of available) {
                 const idleTime = Math.max(0, time - (driver.idleSince ?? 0));
-                const score = distance(driver.location, order.pickup) - idleWeight * idleTime;
+                const score = (context?.distance ?? distance)(driver.location, order.pickup) - idleWeight * idleTime;
                 if (score < bestScore) {   // strict <, so ties go to the earlier driver
                     best = driver;
                     bestScore = score;
@@ -68,16 +68,16 @@ export function createJustInTimeStrategy(options: JitOptions): AssignmentStrateg
         throw new RangeError(`driverSpeed must be a number > 0, got ${driverSpeed}`);
     }
 
-    return (waitingOrders, idleDrivers, time) => {
+    return (waitingOrders, idleDrivers, time, context) => {
         let available = idleDrivers;
         const assignments: Assignment[] = [];
 
         for (const order of waitingOrders) {
-            const driver = findNearestDriver(available, order);
+            const driver = findNearestDriver(available, order, context?.distance);
             if (driver === undefined) continue;
 
             if (order.predictedReadyAt !== undefined) {
-                const travelTime = distance(driver.location, order.pickup) / driverSpeed;
+                const travelTime = (context?.distance ?? distance)(driver.location, order.pickup) / driverSpeed;
                 const departAt = order.predictedReadyAt - travelTime - buffer;
                 // Too early: hold the order and leave the driver free for other orders.
                 if (time < departAt) continue;
@@ -162,7 +162,7 @@ export function createAdaptiveJitStrategy(options: AdaptiveJitOptions): Assignme
         const buffer = estimateBuffer(context?.predictionErrors ?? [], {
             quantile, slack, windowSize, warmup, initialBuffer, minBuffer, maxBuffer
         });
-        return createJustInTimeStrategy({ buffer, driverSpeed })(waitingOrders, idleDrivers, time);
+        return createJustInTimeStrategy({ buffer, driverSpeed })(waitingOrders, idleDrivers, time, context);
     };
 }
 

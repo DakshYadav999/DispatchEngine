@@ -1,6 +1,7 @@
 import { createRng, randomInt, randomPoint } from "./random.js";
 import type { Driver, Order, SimulationState } from "./types.js";
-
+import type { Point } from "./geometry.js";
+import { routerFor, type RoadNetwork } from "./roads.js";
 export type PrepConfig = {
     minPrep: number;          // shortest prep time in ticks
     maxPrep: number;          // longest prep time in ticks
@@ -16,6 +17,7 @@ export type ScenarioConfig = {
     orderCount: number;
     duration: number; // orders appear at times 0 .. duration - 1
     prep?: PrepConfig;
+    network?: RoadNetwork;
 };
 
 type Rng = () => number;
@@ -115,7 +117,7 @@ export function generateScenario(config: ScenarioConfig): SimulationState {
     const orderRng = createRng(seed ^ 0x9e3779b9);
     const prepRng = createRng(seed ^ 0x85ebca6b);
 
-    return {
+        const state: SimulationState = {
         time: 0,
         drivers: generateDrivers(driverRng, driverCount, width, height),
         orders: generateOrders(
@@ -126,5 +128,22 @@ export function generateScenario(config: ScenarioConfig): SimulationState {
             duration,
             prep === undefined ? undefined : { config: prep, rng: prepRng }
         )
+    };
+    const network = config.network;
+    return network === undefined ? state : placeOnRoads(state, network);
+}
+// Put every driver, pickup and dropoff on the nearest intersection, and attach the network.
+// The random draws are unchanged, so a scenario is the same with or without roads, just snapped.
+export function placeOnRoads(state: SimulationState, network: RoadNetwork): SimulationState {
+    const router = routerFor(network);
+    const snap = (p: Point): Point => {
+        const node = network.nodes[router.nearestNode(p)]!;
+        return { x: node.x, y: node.y };
+    };
+    return {
+        ...state,
+        network,
+        drivers: state.drivers.map((d) => ({ ...d, location: snap(d.location) })),
+        orders: state.orders.map((o) => ({ ...o, pickup: snap(o.pickup), dropoff: snap(o.dropoff) }))
     };
 }

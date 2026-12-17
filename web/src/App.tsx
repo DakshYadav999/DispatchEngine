@@ -10,6 +10,7 @@ import {
     type SimulationState,
     defaultRoadConfig,
     generateRoadNetwork,
+    type RoadNetwork 
 } from "@dispatchlab/engine";
 import { DriverPanel } from "./DriverPanel";
 import { EventFeed } from "./EventFeed";
@@ -31,13 +32,19 @@ const ROAD_SEED = 7;
 const DRIVER_SPEED = 1; // the engine's default speed, used here for ETAs
 const BASELINE = strategyRegistry[0]!;
 
-function simulate(seed: number, load: number, strategyId: string): RunResult {
+function simulate(
+    seed: number,
+    load: number,
+    strategyId: string,
+    network: RoadNetwork | null
+): RunResult {
     const info = strategyRegistry.find((s) => s.id === strategyId) ?? BASELINE;
     const initial = generateScenario({
         ...AREA,
         seed,
         orderCount: orderCountForLoad(AREA, load),
-        prep: PREP
+        prep: PREP,
+        ...(network === null ? {} : { network })
     });
     return runSimulation(initial, { maxTicks: MAX_TICKS, strategy: info.strategy });
 }
@@ -58,10 +65,17 @@ export function App() {
     const resolved = resolveView(view);
     const geo = resolved.geo;
     const backdrop = mapFailed ? "grid" : resolved.backdrop;
+    const activeNetwork = backdrop === "roads" ? roads : null;
 
     // Both runs use the same seed, so they start from exactly the same world.
-    const selected = useMemo(() => simulate(seed, load, strategyId), [seed, load, strategyId]);
-    const baseline = useMemo(() => simulate(seed, load, BASELINE.id), [seed, load]);
+    const selected = useMemo(
+        () => simulate(seed, load, strategyId, activeNetwork),
+        [seed, load, strategyId, activeNetwork]
+    );
+    const baseline = useMemo(
+        () => simulate(seed, load, BASELINE.id, activeNetwork),
+        [seed, load, activeNetwork]
+    );
     const selectedMetrics = useMemo(() => computeMetrics(selected), [selected]);
     const baselineMetrics = useMemo(() => computeMetrics(baseline), [baseline]);
     const allEvents = useMemo(() => deriveAllEvents(selected.history), [selected]);
@@ -254,7 +268,7 @@ export function App() {
                                 onSelectDriver={setSelectedDriverId}
                                 backdrop={backdrop}
                                 geo={geo}
-                                network={roads}
+                                network={activeNetwork}
                                 onMapUnavailable={() => setMapFailed(true)}
                             />
                         )}
@@ -265,7 +279,7 @@ export function App() {
                             onSelectDriver={setSelectedDriverId}
                             backdrop={backdrop}
                             geo={geo}
-                            network={roads}
+                            network={activeNetwork}
                             onMapUnavailable={() => setMapFailed(true)}
                         />
                     </div>

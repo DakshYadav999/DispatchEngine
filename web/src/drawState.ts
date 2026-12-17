@@ -8,7 +8,7 @@ export type Backdrop = "grid" | "map" | "roads";
 const COLORS = {
     background: "#0b0f14",
     grid: "#161d26",
-    line: "#4b5a6b",
+    line: "#8b7cf6",
     idle: "#6b8299",
     busy: "#5ab0ff",
     offline: "#3a4654",
@@ -17,7 +17,7 @@ const COLORS = {
     customer: "#d7dee6",
     outline: "#0b0f14",
     area: "rgba(224, 160, 48, 0.45)",
-    roadMinor: "#1c2631",
+    roadMinor: "#27313d",
     roadMajor: "#2b3a4b"
 };
 
@@ -119,7 +119,17 @@ export function drawState(
         const target = o.status === "assigned" ? o.pickup : o.dropoff;
         ctx.beginPath();
         ctx.moveTo(sx(driver.location.x), sy(driver.location.y));
-        ctx.lineTo(sx(target.x), sy(target.y));
+                const route = driver.route;
+        if (route !== undefined && route.length > 0) {
+            for (const p of route) ctx.lineTo(sx(p.x), sy(p.y));
+        } else {
+            const route = driver.route;
+            if (route !== undefined && route.length > 0) {
+                for (const p of route) ctx.lineTo(sx(p.x), sy(p.y));
+            } else {
+                ctx.lineTo(sx(target.x), sy(target.y));
+            }
+        }
         ctx.stroke();
     }
     ctx.setLineDash([]);

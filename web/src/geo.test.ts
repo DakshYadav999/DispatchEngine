@@ -66,7 +66,7 @@ describe("presets and views", () => {
     });
 
     it("offers the plain grid first and one map per preset", () => {
-        expect(VIEW_OPTIONS[0]!.value).toBe("grid");
+        expect(VIEW_OPTIONS[0]!.value).toBe("roads");
         expect(VIEW_OPTIONS).toHaveLength(GEO_PRESETS.length + 2);
     });
 
@@ -82,9 +82,9 @@ describe("presets and views", () => {
 });
 describe("initialView", () => {
     it("starts on the map by default and on the plain grid with ?map=off", () => {
-        expect(initialView("")).toBe("map:moradabad");
+        expect(initialView("")).toBe("roads");
         expect(initialView("?map=off")).toBe("grid");
         expect(initialView("?seed=3&map=off")).toBe("grid");
-        expect(initialView("?map=on")).toBe("map:moradabad");
+        expect(initialView("?map=on")).toBe("roads");
     });
 });
