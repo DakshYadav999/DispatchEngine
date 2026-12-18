@@ -4,7 +4,7 @@ import { customersToShow, restaurantsToShow, showsRestaurant, visibleOrders } fr
 
 export const WORLD = { width: 20, height: 20 };
 export const CANVAS_SIZE = 600;
-const PADDING = 30;
+const PADDING = 18;
 
 export type Backdrop = "grid" | "map" | "roads";
 
@@ -174,12 +174,19 @@ function ring(
 }
 
 function drawRoads(ctx: CanvasRenderingContext2D, network: RoadNetwork): void {
+    const maxX = Math.max(...network.nodes.map((n) => n.x));
+    const maxY = Math.max(...network.nodes.map((n) => n.y));
+    const onEdge = (n: { x: number; y: number }): boolean =>
+        n.x === 0 || n.y === 0 || n.x === maxX || n.y === maxY;
+    // The outermost streets form a frame. Draw them like side streets, so only real arterials stand out.
+    const arterial = (e: { a: number; b: number; major: boolean }): boolean =>
+        e.major && !(onEdge(network.nodes[e.a]!) && onEdge(network.nodes[e.b]!));
     ctx.lineCap = "round";
     for (const major of [false, true]) {
         ctx.strokeStyle = major ? COLORS.roadMajor : COLORS.roadMinor;
         ctx.lineWidth = major ? 6 : 3;
         for (const e of network.edges) {
-            if (e.major !== major) continue;
+            if (arterial(e) !== major) continue;
             const a = network.nodes[e.a]!;
             const b = network.nodes[e.b]!;
             ctx.beginPath();

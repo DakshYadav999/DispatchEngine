@@ -13,7 +13,7 @@ import {
     type SimulationState
 } from "@dispatchlab/engine";
 import { DriverPanel } from "./DriverPanel";
-import { EventFeed } from "./EventFeed";
+import { ActivityPanel } from "./ActivityPanel";
 import { MetricsPanel } from "./MetricsPanel";
 import { OrderPanel } from "./OrderPanel";
 import { Replay } from "./Replay";
@@ -22,6 +22,7 @@ import { deriveAllEvents, recentEvents } from "./events";
 import { VIEW_OPTIONS, initialView, resolveView } from "./geo";
 import { buildCards } from "./metricsView";
 import { describeOrder } from "./orderView";
+import { buildOrderRows, highlightedOrder } from "./orderRows";
 import type { Selection } from "./selection";
 import { actionForKey } from "./shortcuts";
 import { countState } from "./stateCounts";
@@ -105,7 +106,8 @@ export function App() {
             ? describeOrder(selectedFrame, selection.id)
             : null;
     const feed = recentEvents(allEvents, tick, 12);
-
+    const orderList = selectedFrame === undefined ? { rows: [], upcoming: 0 } : buildOrderRows(selectedFrame);
+    const highlightedId = selectedFrame === undefined ? null : highlightedOrder(selectedFrame, selection);
     useEffect(() => {
         if (!playing) return;
         const id = window.setInterval(() => {
@@ -300,7 +302,13 @@ export function App() {
                     ) : (
                         <OrderPanel info={orderInfo} />
                     )}
-                    <EventFeed events={feed} />
+                    <ActivityPanel
+                        events={feed}
+                        rows={orderList.rows}
+                        upcoming={orderList.upcoming}
+                        highlightedId={highlightedId}
+                        onSelectOrder={(id) => setSelection({ kind: "order", id })}
+                    />
                 </aside>
             </main>
 
@@ -326,7 +334,7 @@ export function App() {
                     >
                         Step
                     </button>
-                    <button onClick={restart}>Reset</button>
+                    <button onClick={restart} title="Stop and return to tick 0">Stop</button>
                 </div>
                 <label className="field">
                     <span>Speed (ticks/s)</span>
