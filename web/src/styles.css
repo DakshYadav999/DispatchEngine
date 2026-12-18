@@ -104,3 +104,10 @@ button:hover { border-color: #2c3947; background: #141c25; }
   .feed-panel { max-height: 260px; }
 }
 .map-note.warn { color: var(--accent); }
+.canvas-stack canvas.hovering { cursor: pointer; }
+.panel h3 { margin: 10px 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.lifecycle { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.lifecycle .tick { color: var(--muted); font-family: var(--mono); margin-right: 8px; }
+.panel dl .row { display: contents; }
+.timeline .field { flex-direction: row; align-items: center; gap: 6px; }
+.timeline .buttons { flex: none; }

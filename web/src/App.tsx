@@ -2,24 +2,27 @@ import { useEffect, useMemo, useState } from "react";
 import type { CSSProperties } from "react";
 import {
     computeMetrics,
+    defaultRoadConfig,
+    generateRoadNetwork,
     generateScenario,
     orderCountForLoad,
     runSimulation,
     strategyRegistry,
+    type RoadNetwork,
     type RunResult,
-    type SimulationState,
-    defaultRoadConfig,
-    generateRoadNetwork,
-    type RoadNetwork 
+    type SimulationState
 } from "@dispatchlab/engine";
 import { DriverPanel } from "./DriverPanel";
 import { EventFeed } from "./EventFeed";
 import { MetricsPanel } from "./MetricsPanel";
+import { OrderPanel } from "./OrderPanel";
 import { Replay } from "./Replay";
 import { describeDriver } from "./driverView";
 import { deriveAllEvents, recentEvents } from "./events";
 import { VIEW_OPTIONS, initialView, resolveView } from "./geo";
 import { buildCards } from "./metricsView";
+import { describeOrder } from "./orderView";
+import type { Selection } from "./selection";
 import { actionForKey } from "./shortcuts";
 import { countState } from "./stateCounts";
 
@@ -28,8 +31,8 @@ const PREP = { minPrep: 5, maxPrep: 25, predictionNoise: 3, predictionBias: 0 };
 const MAX_TICKS = 3000;
 const SPEEDS = [1, 4, 12];
 const LOADS = [0.6, 0.8, 0.95];
-const ROAD_SEED = 7;
 const DRIVER_SPEED = 1; // the engine's default speed, used here for ETAs
+const ROAD_SEED = 7;
 const BASELINE = strategyRegistry[0]!;
 
 function simulate(
@@ -59,7 +62,7 @@ export function App() {
     const [tick, setTick] = useState(0);
     const [playing, setPlaying] = useState(false);
     const [speed, setSpeed] = useState(4);
-    const [selectedDriverId, setSelectedDriverId] = useState<string | null>(null);
+    const [selection, setSelection] = useState<Selection | null>(null);
 
     const roads = useMemo(() => generateRoadNetwork(defaultRoadConfig(ROAD_SEED)), []);
     const resolved = resolveView(view);
@@ -94,8 +97,12 @@ export function App() {
     const selectedFrame = frame(selected);
     const counts = selectedFrame === undefined ? null : countState(selectedFrame);
     const driverInfo =
-        selectedFrame !== undefined && selectedDriverId !== null
-            ? describeDriver(selectedFrame, selectedDriverId, DRIVER_SPEED)
+        selectedFrame !== undefined && selection?.kind === "driver"
+            ? describeDriver(selectedFrame, selection.id, DRIVER_SPEED)
+            : null;
+    const orderInfo =
+        selectedFrame !== undefined && selection?.kind === "order"
+            ? describeOrder(selectedFrame, selection.id)
             : null;
     const feed = recentEvents(allEvents, tick, 12);
 
@@ -221,40 +228,6 @@ export function App() {
                         Compare with baseline
                     </label>
                 )}
-                <div className="spacer" />
-                <div className="buttons">
-                    <button
-                        onClick={() => {
-                            if (playing) {
-                                setPlaying(false);
-                            } else {
-                                if (tick >= lastTick) setTick(0);
-                                setPlaying(true);
-                            }
-                        }}
-                    >
-                        {playing ? "Pause" : "Play"}
-                    </button>
-                    <button
-                        onClick={() => {
-                            setPlaying(false);
-                            setTick((t) => Math.min(t + 1, lastTick));
-                        }}
-                    >
-                        Stop
-                    </button>
-                    <button onClick={restart}>Reset</button>
-                </div>
-                <label className="field">
-                    <span>Speed (ticks/s)</span>
-                    <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>
-                        {SPEEDS.map((s) => (
-                            <option key={s} value={s}>
-                                {s}
-                            </option>
-                        ))}
-                    </select>
-                </label>
             </header>
 
             <main className="main">
@@ -264,8 +237,8 @@ export function App() {
                             <Replay
                                 state={frame(baseline)}
                                 title={`${BASELINE.label} (baseline)`}
-                                selectedDriverId={selectedDriverId}
-                                onSelectDriver={setSelectedDriverId}
+                                selection={selection}
+                                onSelect={setSelection}
                                 backdrop={backdrop}
                                 geo={geo}
                                 network={activeNetwork}
@@ -275,8 +248,8 @@ export function App() {
                         <Replay
                             state={selectedFrame}
                             title={differs ? selectedLabel : BASELINE.label}
-                            selectedDriverId={selectedDriverId}
-                            onSelectDriver={setSelectedDriverId}
+                            selection={selection}
+                            onSelect={setSelection}
                             backdrop={backdrop}
                             geo={geo}
                             network={activeNetwork}
@@ -297,16 +270,17 @@ export function App() {
                                 unaffected. Choose a map backdrop again to retry.
                             </p>
                         )}
+                        {backdrop === "roads" && (
+                            <p className="map-note">
+                                Synthetic road network: drivers follow the streets, and distances and ETAs are
+                                road distances.
+                            </p>
+                        )}
                         {backdrop === "map" && (
                             <p className="map-note">
                                 {geo.label} backdrop. 1 cell is about {Math.round(geo.kmPerUnit * 1000)} m and
                                 1 tick about 1 minute (both display assumptions). Drivers move in straight lines,
                                 so distances and ETAs are straight-line, not road-routed.
-                            </p>
-                        )}
-                        {backdrop === "roads" && (
-                            <p className="map-note">
-                                Synthetic road network (preview). Drivers do not follow these roads yet: routing is the next task.
                             </p>
                         )}
                     </div>
@@ -316,12 +290,54 @@ export function App() {
                         cards={buildCards(selectedMetrics, differs ? baselineMetrics : null)}
                         baselineLabel={differs ? BASELINE.label : null}
                     />
-                    <DriverPanel info={driverInfo} />
+                    {selection === null ? (
+                        <section className="panel">
+                            <h2>Inspector</h2>
+                            <p className="muted">Click a scooter, a restaurant or a home on the map.</p>
+                        </section>
+                    ) : selection.kind === "driver" ? (
+                        <DriverPanel info={driverInfo} />
+                    ) : (
+                        <OrderPanel info={orderInfo} />
+                    )}
                     <EventFeed events={feed} />
                 </aside>
             </main>
 
             <footer className="timeline">
+                <div className="buttons">
+                    <button
+                        onClick={() => {
+                            if (playing) {
+                                setPlaying(false);
+                            } else {
+                                if (tick >= lastTick) setTick(0);
+                                setPlaying(true);
+                            }
+                        }}
+                    >
+                        {playing ? "Pause" : "Play"}
+                    </button>
+                    <button
+                        onClick={() => {
+                            setPlaying(false);
+                            setTick((t) => Math.min(t + 1, lastTick));
+                        }}
+                    >
+                        Step
+                    </button>
+                    <button onClick={restart}>Reset</button>
+                </div>
+                <label className="field">
+                    <span>Speed (ticks/s)</span>
+                    <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>
+                        {SPEEDS.map((s) => (
+                            <option key={s} value={s}>
+                                {s}
+                            </option>
+                        ))}
+                    </select>
+                </label>
                 <input
                     type="range"
                     aria-label="Timeline"
