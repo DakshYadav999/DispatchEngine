@@ -147,3 +147,15 @@ table.orders tr[data-row]:focus-visible { outline: 2px solid var(--focus); outli
 .status.tone-red { color: var(--bad); border-color: #7a3a33; }
 .status.tone-green { color: var(--good); border-color: #2f6b4a; }
 .status.tone-muted { color: var(--muted); }
+/* Batch 1: keep the dashboard inside the viewport (desktop only) */
+.cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.card-row { flex-wrap: wrap; column-gap: 6px; }
+@media (min-width: 1001px) {
+  .main { grid-template-rows: minmax(0, 1fr); overflow: hidden; }
+  .side { grid-template-rows: auto minmax(0, 0.8fr) minmax(0, 1fr); }
+  .side > .panel { min-height: 0; overflow: auto; }
+  .side > .feed-panel { overflow: hidden; }
+}
+@media (min-width: 1001px) and (min-height: 600px) {
+  .app { overflow: hidden; }
+}

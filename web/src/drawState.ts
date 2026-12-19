@@ -273,27 +273,34 @@ export function drawState(
     const focus = focusOf(selection, state);
     const active = visibleOrders(state);
 
-    // each busy driver's route to where it is heading
+        // each busy driver's route, drawn with a dark casing so it never blends into the roads
     for (const o of active) {
         if (o.status !== "assigned" && o.status !== "picked_up") continue;
         const driver = o.driverId === undefined ? undefined : driverById.get(o.driverId);
         if (driver === undefined) continue;
         const target = o.status === "assigned" ? o.pickup : o.dropoff;
         const focused = o.id === focus.orderId;
-        ctx.save();
-        ctx.strokeStyle = COLORS.route;
-        ctx.globalAlpha = focused ? 1 : 0.55;
-        ctx.lineWidth = focused ? 3 : 1.5;
-        ctx.setLineDash(focused ? [] : [5, 4]);
-        ctx.beginPath();
-        ctx.moveTo(sx(driver.location.x), sy(driver.location.y));
+
+        const path = new Path2D();
+        path.moveTo(sx(driver.location.x), sy(driver.location.y));
         const route = driver.route;
         if (route !== undefined && route.length > 0) {
-            for (const p of route) ctx.lineTo(sx(p.x), sy(p.y));
+            for (const p of route) path.lineTo(sx(p.x), sy(p.y));
         } else {
-            ctx.lineTo(sx(target.x), sy(target.y));
+            path.lineTo(sx(target.x), sy(target.y));
         }
-        ctx.stroke();
+
+        ctx.save();
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.setLineDash([]);
+        ctx.globalAlpha = focused ? 1 : 0.8;
+        ctx.strokeStyle = COLORS.outline;
+        ctx.lineWidth = focused ? 7 : 5;
+        ctx.stroke(path);
+        ctx.strokeStyle = COLORS.route;
+        ctx.lineWidth = focused ? 3.5 : 2.5;
+        ctx.stroke(path);
         ctx.restore();
     }
 
