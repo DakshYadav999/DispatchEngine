@@ -7,6 +7,7 @@
     "@dispatchlab/engine": "*"
   },
   "scripts": {
+    "test": "vitest run",
     "typecheck": "tsc --noEmit"
   }
 }
