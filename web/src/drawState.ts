@@ -1,7 +1,9 @@
 import type { Driver, RoadNetwork, SimulationState, WaterShape } from "@dispatchlab/engine";
 import type { Entity, Selection } from "./selection";
+import type { ServiceBounds } from "./serviceArea";
+import { driverRoute } from "./renderMotion";
 import { SYNTHETIC_VIEWPORT, toCanvasX, toCanvasY, type Viewport } from "./viewport";
-import { customersToShow, restaurantsToShow, showsRestaurant, visibleOrders } from "./visibility";
+import { mapPlaces, showsRestaurant, visibleOrders } from "./visibility";
 
 // The original 20 x 20 test world. Other worlds bring their own viewport.
 export const WORLD = SYNTHETIC_VIEWPORT.world;
@@ -17,27 +19,33 @@ export type DrawOptions = {
     worldTiles?: boolean;
     selection?: Selection | null;
     hover?: Entity | null;
+    skipBase?: boolean;
+    zone?: ServiceBounds;
+    motionDriverIds?: ReadonlySet<string>;
+    allPlaces?: boolean;
+    highlightRestaurant?: string | null;
+    highlightCustomer?: string | null;
 };
 
 const COLORS = {
-    background: "#0b0f14",
-    grid: "#161d26",
-    roadMinor: "#27313d",
-    roadMajor: "#9a7b35",
-    water: "#1d3a52",
-    waterFill: "#142a3b",
-    waterText: "#5f86a6",
-    route: "#8b7cf6",
+    background: "#17212a",
+    grid: "#293641",
+    roadMinor: "#425461",
+    roadMajor: "#8294a0",
+    water: "#365d75",
+    waterFill: "#223b4c",
+    waterText: "#7798ae",
+    route: "#52d9ff",
     area: "rgba(224, 160, 48, 0.45)",
     idle: "#6b8299",
-    busy: "#8b7cf6",
+    busy: "#90b2cb",
     offline: "#3a4654",
-    waitingRing: "#f06b5b",
-    amber: "#e0a030",
-    panel: "#10161d",
+    waitingRing: "#e78c7b",
+    amber: "#e4a354",
+    panel: "#25323d",
     muted: "#8b98a7",
     glyph: "#f1f5f9",
-    outline: "#0b0f14",
+    outline: "#17212a",
     focus: "#f8fafc"
 };
 
@@ -256,6 +264,7 @@ function focusOf(
         );
         return { driverId: sel.id, orderId: active?.id ?? null };
     }
+    if (sel.kind !== "order") return { driverId: null, orderId: null };
     const order = state.orders.find((o) => o.id === sel.id);
     return { driverId: order?.driverId ?? null, orderId: sel.id };
 }
@@ -269,23 +278,20 @@ function centerOf(
         const d = state.drivers.find((x) => x.id === entity.id);
         return d === undefined ? null : { x: toCanvasX(vp, d.location.x), y: toCanvasY(vp, d.location.y) };
     }
+    const place = (entity.kind === "restaurant" ? state.restaurants : state.customers)?.find(p => p.id === entity.id);
+    if (place) return { x: toCanvasX(vp, place.location.x), y: toCanvasY(vp, place.location.y) };
     const o = state.orders.find((x) => x.id === entity.id);
     if (o === undefined) return null;
     const p = entity.kind === "restaurant" ? o.pickup : o.dropoff;
     return { x: toCanvasX(vp, p.x), y: toCanvasY(vp, p.y) };
 }
 
-export function drawState(
-    ctx: CanvasRenderingContext2D,
-    state: SimulationState,
-    options: DrawOptions = {}
-): void {
+export function drawMap(ctx: CanvasRenderingContext2D, options: DrawOptions = {}): void {
     const backdrop = options.backdrop ?? "grid";
     const network = options.network ?? null;
     const selection = options.selection ?? null;
     const hover = options.hover ?? null;
     const vp = options.viewport ?? SYNTHETIC_VIEWPORT;
-    const icon = icons();
     const px = (x: number): number => toCanvasX(vp, x);
     const py = (y: number): number => toCanvasY(vp, y);
 
@@ -304,6 +310,17 @@ export function drawState(
             major: Math.max(3.5, 11 * vp.scale),
             frameAsMinor: false
         });
+        if (options.zone) {
+            const b = options.zone;
+            const left = px(b.minX), top = py(b.minY), width = px(b.maxX) - left, height = py(b.maxY) - top;
+            ctx.save();
+            ctx.fillStyle = "rgba(14, 21, 27, .36)";
+            ctx.beginPath(); ctx.rect(0, 0, vp.canvasWidth, vp.canvasHeight);
+            ctx.rect(left, top, width, height); ctx.fill("evenodd");
+            ctx.strokeStyle = "rgba(228, 163, 84, .8)";
+            ctx.lineWidth = 1.5; ctx.setLineDash([7, 5]); ctx.strokeRect(left, top, width, height);
+            ctx.restore();
+        }
     } else if (backdrop === "roads" && network !== null) {
         ctx.fillStyle = COLORS.background;
         ctx.fillRect(0, 0, vp.canvasWidth, vp.canvasHeight);
@@ -335,47 +352,47 @@ export function drawState(
         }
     }
 
+}
+
+export function drawState(ctx: CanvasRenderingContext2D, state: SimulationState, options: DrawOptions = {}): void {
+    if (!options.skipBase) drawMap(ctx, options);
+    const selection = options.selection ?? null;
+    const hover = options.hover ?? null;
+    const vp = options.viewport ?? SYNTHETIC_VIEWPORT;
+    const icon = icons();
+    const px = (x: number): number => toCanvasX(vp, x);
+    const py = (y: number): number => toCanvasY(vp, y);
+
     const driverById = new Map<string, Driver>();
     for (const d of state.drivers) driverById.set(d.id, d);
     const focus = focusOf(selection, state);
     const active = visibleOrders(state);
+    const places = mapPlaces(state, options.allPlaces);
 
-    // each busy driver's route, drawn with a dark casing so it never blends into the roads
-    for (const o of active) {
-        if (o.status !== "assigned" && o.status !== "picked_up") continue;
-        const driver = o.driverId === undefined ? undefined : driverById.get(o.driverId);
-        if (driver === undefined) continue;
-        const target = o.status === "assigned" ? o.pickup : o.dropoff;
-        const focused = o.id === focus.orderId;
-
+    // Draw the same remaining leg the engine will follow, including newly planned legs.
+    for (const driver of state.drivers) {
+        const order = active.find(o => o.driverId === driver.id && (o.status === "assigned" || o.status === "picked_up"));
+        const moving = options.motionDriverIds?.has(driver.id) ?? false;
+        if (!order && !moving) continue;
+        const target = order && (order.status === "assigned" ? order.pickup : order.dropoff);
+        const route = moving ? driver.route ?? [] : target ? driverRoute(state, driver, target) : [];
+        if (!route.length) continue;
+        const focused = order?.id === focus.orderId || driver.id === focus.driverId;
         const path = new Path2D();
         path.moveTo(px(driver.location.x), py(driver.location.y));
-        const route = driver.route;
-        if (route !== undefined && route.length > 0) {
-            for (const p of route) path.lineTo(px(p.x), py(p.y));
-        } else {
-            path.lineTo(px(target.x), py(target.y));
-        }
-
+        for (const p of route) path.lineTo(px(p.x), py(p.y));
         ctx.save();
-        ctx.lineCap = "round";
-        ctx.lineJoin = "round";
-        ctx.setLineDash([]);
-        ctx.globalAlpha = focused ? 1 : 0.8;
-        ctx.strokeStyle = COLORS.outline;
-        ctx.lineWidth = focused ? 7 : 5;
-        ctx.stroke(path);
-        ctx.strokeStyle = COLORS.route;
-        ctx.lineWidth = focused ? 3.5 : 2.5;
-        ctx.stroke(path);
+        ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.setLineDash([]);
+        ctx.strokeStyle = COLORS.outline; ctx.lineWidth = focused ? 8 : 7; ctx.stroke(path);
+        ctx.strokeStyle = COLORS.route; ctx.lineWidth = focused ? 4.5 : 3.5; ctx.stroke(path);
         ctx.restore();
     }
 
     // customers' homes: purple while their food is on its way
-    for (const o of customersToShow(state)) {
-        const x = px(o.dropoff.x);
-        const y = py(o.dropoff.y);
-        const delivering = o.status === "picked_up";
+    for (const o of places.customers) {
+        const x = px(o.location.x);
+        const y = py(o.location.y);
+        const delivering = o.delivering;
         ctx.fillStyle = delivering ? COLORS.route : COLORS.panel;
         ctx.strokeStyle = delivering ? COLORS.route : COLORS.muted;
         ctx.lineWidth = 2;
@@ -387,10 +404,10 @@ export function drawState(
     }
 
     // restaurants: outlined while cooking, filled once the food is ready
-    for (const o of restaurantsToShow(state)) {
-        const x = px(o.pickup.x);
-        const y = py(o.pickup.y);
-        const ready = o.readyAt === undefined || o.readyAt <= state.time;
+    for (const o of places.restaurants) {
+        const x = px(o.location.x);
+        const y = py(o.location.y);
+        const ready = o.ready;
         roundedRect(ctx, x - 12, y - 12, 24, 24, 6);
         ctx.fillStyle = ready ? COLORS.amber : COLORS.panel;
         ctx.fill();
@@ -398,6 +415,11 @@ export function drawState(
         ctx.lineWidth = 2;
         ctx.stroke();
         glyph(ctx, icon.restaurant, x, y, 15, ready ? COLORS.outline : COLORS.amber);
+    }
+
+    for (const [id, list] of [[options.highlightRestaurant, places.restaurants], [options.highlightCustomer, places.customers]] as const) {
+        const place = list.find(p => p.id === id);
+        if (place) ring(ctx, px(place.location.x), py(place.location.y), 19, COLORS.focus, 3, 1);
     }
 
     // drivers; a red ring means "arrived and waiting for the food"
@@ -423,6 +445,10 @@ export function drawState(
 
     // selection: a strong ring on what was chosen, soft rings on the things linked to it
     if (selection !== null) {
+        if (selection.kind === "restaurant" || selection.kind === "customer") {
+            const place = (selection.kind === "restaurant" ? places.restaurants : places.customers).find(p => p.id === selection.id);
+            if (place) ring(ctx, px(place.location.x), py(place.location.y), 19, COLORS.focus, 2.5, 1);
+        }
         const driverChosen = selection.kind === "driver";
         const strong = (x: number, y: number, r: number): void =>
             ring(ctx, x, y, r, COLORS.focus, 2.5, 1);

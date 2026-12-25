@@ -5,6 +5,7 @@ export * from "./simulation.js";
 export * from "./random.js";
 export * from "./scenario.js";
 export * from "./builders.js";
+export * from "./customScenario.js";
 export * from "./run.js";
 export * from "./metrics.js";
 export * from "./strategies.js";

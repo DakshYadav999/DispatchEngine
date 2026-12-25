@@ -27,7 +27,7 @@ describe("buildCards", () => {
     it("formats values and shows n/a for unknown ones", () => {
         const m = baseMetrics();
         const cards = buildCards({ ...m, avgFoodWait: null }, null);
-        expect(find(cards, "delivery").value).toBe("10.0");
+        expect(find(cards, "delivery").value).toBe("10.0 ticks");
         expect(find(cards, "completion").value).toBe("100.0%");
         expect(find(cards, "foodWait").value).toBe("n/a");
     });

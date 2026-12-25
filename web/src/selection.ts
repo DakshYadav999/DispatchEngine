@@ -3,12 +3,10 @@
 export type Entity = { kind: "driver" | "restaurant" | "customer"; id: string };
 
 // What the user has chosen to inspect.
-export type Selection = { kind: "driver" | "order"; id: string };
+export type Selection = { kind: "driver" | "order" | "restaurant" | "customer"; id: string };
 
-export function selectionOf(entity: Entity): Selection {
-    return entity.kind === "driver"
-        ? { kind: "driver", id: entity.id }
-        : { kind: "order", id: entity.id };
+export function selectionOf(entity: Entity, persistent = false): Selection {
+    return { kind: persistent || entity.kind === "driver" ? entity.kind : "order", id: entity.id };
 }
 
 export function sameEntity(a: Entity | null, b: Entity | null): boolean {

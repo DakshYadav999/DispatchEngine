@@ -115,7 +115,7 @@ function withRoute(driver: Driver, route: Point[] | undefined): Driver {
 }
 
 // The intersections to drive through to reach `target`, ending exactly on it.
-function planRoute(network: RoadNetwork, from: Point, target: Point): Point[] {
+export function planRoute(network: RoadNetwork, from: Point, target: Point): Point[] {
     const path = networkPath(network, from, target);
     const last = path[path.length - 1] ?? from;
     if (last.x !== target.x || last.y !== target.y) path.push({ x: target.x, y: target.y });

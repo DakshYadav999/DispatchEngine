@@ -41,18 +41,9 @@ export function OrdersTable({ rows, upcoming, highlightedId, onSelect }: Props) 
                 <p className="muted">No active orders right now. Choose All to see finished ones.</p>
             ) : (
                 <table className="orders">
-                    <colgroup>
-                        <col style={{ width: "13%" }} />
-                        <col style={{ width: "23%" }} />
-                        <col style={{ width: "20%" }} />
-                        <col style={{ width: "19%" }} />
-                        <col style={{ width: "25%" }} />
-                    </colgroup>
                     <thead>
                         <tr>
                             <th>Order</th>
-                            <th>Restaurant</th>
-                            <th>Customer</th>
                             <th>Driver</th>
                             <th>Status</th>
                         </tr>
@@ -68,9 +59,7 @@ export function OrdersTable({ rows, upcoming, highlightedId, onSelect }: Props) 
                                 onClick={() => onSelect(r.id)}
                                 onKeyDown={(e) => onRowKey(e, r.id)}
                             >
-                                <td title={r.id}>{r.label}</td>
-                                <td>{r.restaurant}</td>
-                                <td>{r.customer}</td>
+                                <td title={r.id}>{r.label}<small className="order-subline">{r.restaurant} · {r.customer}</small></td>
                                 <td>{r.driver ?? "—"}</td>
                                 <td>
                                     <span className={`status tone-${r.badge.tone}`}>{r.badge.label}</span>
@@ -80,7 +69,7 @@ export function OrdersTable({ rows, upcoming, highlightedId, onSelect }: Props) 
                     </tbody>
                 </table>
             )}
-            <p className="note">Click a row to inspect the order. Times in the inspector are simulation ticks.</p>
+            <p className="note">Select an order to inspect its lifecycle.</p>
         </div>
     );
 }

@@ -1,6 +1,7 @@
 import type { SimulationState } from "@dispatchlab/engine";
 import { describeOrder, type OrderStage } from "./orderView";
 import type { Selection } from "./selection";
+import { placeLabel } from "./orderPlacement";
 
 export type Tone = "muted" | "amber" | "purple" | "red" | "green";
 export type StageBadge = { label: string; tone: Tone };
@@ -68,9 +69,9 @@ export function buildOrderRows(state: SimulationState): { rows: OrderRow[]; upco
         if (info === null) continue;
         rows.push({
             id: o.id,
-            label: orderLabel(o.id),
-            restaurant: entityLabel("Kitchen", o.id),
-            customer: entityLabel("Home", o.id),
+            label: o.restaurantId ? placeLabel(o.id) : orderLabel(o.id),
+            restaurant: o.restaurantId ? placeLabel(o.restaurantId) : entityLabel("Kitchen", o.id),
+            customer: o.customerId ? placeLabel(o.customerId) : entityLabel("Home", o.id),
             driver: info.driverId === null ? null : entityLabel("Driver", info.driverId),
             stage: info.stage,
             badge: stageBadge(info.stage),
@@ -98,6 +99,7 @@ export function highlightedOrder(state: SimulationState, selection: Selection | 
     if (selection.kind === "order") {
         return state.orders.some((o) => o.id === selection.id) ? selection.id : null;
     }
+    if (selection.kind !== "driver") return null;
     const active = state.orders.find(
         (o) => o.driverId === selection.id && (o.status === "assigned" || o.status === "picked_up")
     );

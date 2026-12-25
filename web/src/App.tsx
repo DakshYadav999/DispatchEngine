@@ -1,30 +1,41 @@
-﻿import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import {
+    addScenarioPlace, createCustomScenario, moveScenarioPlace, nextPlaceId, scheduleCustomDeliveries, SCENARIO_LIMITS,
     computeMetrics,
     defaultRoadConfig,
     generateRoadNetwork,
     generateScenario,
     orderCountForLoad,
-    placeOnNodes,
     runSimulation,
     strategyRegistry,
     type LoadedWorld,
     type RoadNetwork,
     type RunResult,
-    type SimulationState
+    type SimulationState, type ScenarioSetup, type PlaceKind
 } from "@dispatchlab/engine";
 import { ActivityPanel } from "./ActivityPanel";
 import { DriverPanel } from "./DriverPanel";
 import { MetricsPanel } from "./MetricsPanel";
 import { OrderPanel } from "./OrderPanel";
 import { Replay } from "./Replay";
+import { MapLegend } from "./MapLegend";
+import { MapTooltip } from "./MapTooltip";
+import { operationalWorld, serviceBounds } from "./serviceArea";
 import type { Backdrop } from "./drawState";
 import { describeDriver } from "./driverView";
 import { deriveAllEvents, recentEvents } from "./events";
 import { VIEW_OPTIONS, gridToLatLng, initialView, resolveView } from "./geo";
 import { availableWorlds } from "./maps/index";
 import { buildCards } from "./metricsView";
+import { WORLD_SECONDS_PER_TICK } from "./displayUnits";
+import { WORLD_SPEED } from "./operationsScenario";
+import { generateConfiguredScenario, presetConfig, PRESET_LABELS, type ScenarioConfig } from "./scenarioConfig";
+import { ScenarioBuilder } from "./ScenarioBuilder";
+import { playbackPosition, type PlaybackClock } from "./renderMotion";
+import { placeLabel, snapPlace } from "./orderPlacement";
+import type { Point } from "@dispatchlab/engine";
+import { modeReducer, NAVIGATE } from "./mapInteraction";
 import { buildOrderRows, highlightedOrder } from "./orderRows";
 import { describeOrder } from "./orderView";
 import type { Selection } from "./selection";
@@ -37,18 +48,13 @@ const AREA = { width: 20, height: 20, driverCount: 10, duration: 100 };
 const SYNTHETIC_SPEED = 1;
 const ROAD_SEED = 7;
 
-// A real neighbourhood, measured in metres. Drivers travel 250 m per tick: about 15 km/h if one tick is a
-// minute. That is an assumption, not a measurement.
-const WORLD_RUN = { driverCount: 5, duration: 90 };
-const WORLD_SPEED = 250;
-
 const PREP = { minPrep: 5, maxPrep: 25, predictionNoise: 3, predictionBias: 0 };
 const MAX_TICKS = 3000;
 const SPEEDS = [1, 4, 12];
 const LOADS = [0.6, 0.8, 0.95];
 const BASELINE = strategyRegistry[0]!;
 
-const WORLD_OPTIONS = availableWorlds.map((w) => ({ value: `world:${w.id}`, label: `${w.label} (real roads)` }));
+const WORLD_OPTIONS = availableWorlds.filter(w => w.id === "ashiyana").map((w) => ({ value: `world:${w.id}`, label: `${w.label} (real roads)` }));
 const VIEW_CHOICES = [
     ...WORLD_OPTIONS,
     ...VIEW_OPTIONS.map((o) => (o.value === "roads" ? { ...o, label: "Synthetic roads (test city)" } : o))
@@ -56,29 +62,18 @@ const VIEW_CHOICES = [
 
 type Source = { world: LoadedWorld | null; network: RoadNetwork | null };
 
-function simulate(seed: number, load: number, strategyId: string, source: Source): RunResult {
+function simulate(seed: number, load: number, strategyId: string, source: Source, config: ScenarioConfig, custom: ScenarioSetup | null): RunResult {
     const info = strategyRegistry.find((s) => s.id === strategyId) ?? BASELINE;
     const { world, network } = source;
 
     if (world !== null) {
-        // Real streets: places are road nodes, distances are metres, drivers move at WORLD_SPEED per tick.
-        const area = { width: world.width, height: world.height, ...WORLD_RUN, driverSpeed: WORLD_SPEED };
-        const base = generateScenario({
-            seed,
-            width: area.width,
-            height: area.height,
-            driverCount: area.driverCount,
-            duration: area.duration,
-            orderCount: orderCountForLoad(area, load),
-            prep: PREP
-        });
-        return runSimulation(placeOnNodes(base, world.network, seed), {
+        const initial = custom ?? generateConfiguredScenario(world, { ...config, seed });
+        return runSimulation(initial, {
             maxTicks: MAX_TICKS,
             driverSpeed: WORLD_SPEED,
             strategy: info.strategy
         });
     }
-
     const initial = generateScenario({
         ...AREA,
         seed,
@@ -92,6 +87,15 @@ function simulate(seed: number, load: number, strategyId: string, source: Source
 export function App() {
     const [seed, setSeed] = useState(1);
     const [load, setLoad] = useState(0.8);
+    const [config, setConfig] = useState<ScenarioConfig>(() => presetConfig("realistic"));
+    const [builderOpen, setBuilderOpen] = useState(false);
+    const [custom, setCustom] = useState<ScenarioSetup | null>(null);
+    const [customActive, setCustomActive] = useState(false);
+    const [customEditing, setCustomEditing] = useState(false);
+    const [customRun, setCustomRun] = useState<ScenarioSetup | null>(null);
+    const [mode, dispatchMode] = useReducer(modeReducer, NAVIGATE);
+    const placing = mode.kind !== "navigate";
+    const [placementError, setPlacementError] = useState<string | null>(null);
     const [strategyId, setStrategyId] = useState(BASELINE.id);
     const [comparing, setComparing] = useState(true);
     const [view, setView] = useState(() => {
@@ -101,12 +105,16 @@ export function App() {
     });
     const [mapFailed, setMapFailed] = useState(false);
     const [tick, setTick] = useState(0);
+    const tickRef = useRef(tick);
+    tickRef.current = tick;
+    const clock = useRef<PlaybackClock | null>(null);
     const [playing, setPlaying] = useState(false);
     const [speed, setSpeed] = useState(4);
     const [selection, setSelection] = useState<Selection | null>(null);
 
     const roads = useMemo(() => generateRoadNetwork(defaultRoadConfig(ROAD_SEED)), []);
-    const world = useMemo(() => availableWorlds.find((w) => `world:${w.id}` === view) ?? null, [view]);
+    const importedWorld = useMemo(() => availableWorlds.find((w) => w.id === "ashiyana" && `world:${w.id}` === view) ?? null, [view]);
+    const world = useMemo(() => importedWorld ? operationalWorld(importedWorld) : null, [importedWorld]);
     const resolved = resolveView(view);
     const geo = resolved.geo;
     const backdrop: Backdrop = world !== null ? "world" : mapFailed ? "grid" : resolved.backdrop;
@@ -133,10 +141,10 @@ export function App() {
 
     // Both runs use the same seed, so they start from exactly the same world.
     const selected = useMemo(
-        () => simulate(seed, load, strategyId, source),
-        [seed, load, strategyId, source]
+        () => simulate(seed, load, strategyId, source, config, customActive ? (customEditing ? custom : customRun ?? custom) : null),
+        [seed, load, strategyId, source, config, customActive, custom, customRun, customEditing]
     );
-    const baseline = useMemo(() => simulate(seed, load, BASELINE.id, source), [seed, load, source]);
+    const baseline = useMemo(() => strategyId === BASELINE.id ? selected : simulate(seed, load, BASELINE.id, source, config, customActive ? (customEditing ? custom : customRun ?? custom) : null), [selected, strategyId, seed, load, source, config, customActive, custom, customRun, customEditing]);
     const selectedMetrics = useMemo(() => computeMetrics(selected), [selected]);
     const baselineMetrics = useMemo(() => computeMetrics(baseline), [baseline]);
     const allEvents = useMemo(() => deriveAllEvents(selected.history), [selected]);
@@ -152,6 +160,47 @@ export function App() {
         return run.history[Math.min(tick, run.history.length - 1)];
     }
 
+    function cancelPlacement(): void {
+        dispatchMode({ type: "cancel" });
+        setPlacementError(null);
+    }
+    function placeDestination(point: Point): void {
+        if (mode.kind !== "place" || !world || !custom || !customEditing) return;
+        const result = snapPlace(world, point);
+        if (!result.ok) { setPlacementError(result.message); return; }
+        try {
+            const items = mode.tool === "driver" ? custom.drivers : mode.tool === "restaurant" ? custom.restaurants : custom.customers;
+            const id = nextPlaceId(mode.tool, items);
+            setCustom(addScenarioPlace(custom, mode.tool, result.point));
+            setSelection({ kind: mode.tool, id });
+            cancelPlacement();
+        } catch (e) { setPlacementError(e instanceof Error ? e.message : "Unable to place entity."); }
+    }
+    function finishCustom(): void {
+        if (!custom || placing) return;
+        try {
+            const run = scheduleCustomDeliveries(custom, seed);
+            clock.current = null;
+            setCustomRun(run); setCustomEditing(false); setTick(0); setPlaying(true);
+            setSelection(null); cancelPlacement();
+        } catch (e) { setPlacementError(e instanceof Error ? e.message : "Unable to start scenario."); }
+    }
+    function startCustom(): void {
+        if (!world) return;
+        if (custom && (custom.drivers.length || custom.restaurants.length || custom.customers.length || custom.orders.length) &&
+            !window.confirm("Start a fresh custom scenario? This replaces your current custom setup.")) return;
+        setCustom(createCustomScenario(world.network)); setCustomRun(null); setCustomActive(true); setCustomEditing(true);
+        setPlaying(false); setTick(0); setSelection(null); setBuilderOpen(false); cancelPlacement();
+    }
+    function moveCustom(kind: PlaceKind, id: string, point: Point): void {
+        if (!world || !custom || !customEditing || mode.kind !== "navigate") return;
+        const result = snapPlace(world, point);
+        if (!result.ok) { setPlacementError(result.message); return; }
+        try {
+            setCustom(moveScenarioPlace(custom, kind, id, result.point));
+            setSelection({ kind, id }); setPlacementError(null);
+        } catch (e) { setPlacementError(e instanceof Error ? e.message : "Unable to move entity."); }
+    }
     const selectedFrame = frame(selected);
     const counts = selectedFrame === undefined ? null : countState(selectedFrame);
     const driverInfo =
@@ -162,16 +211,32 @@ export function App() {
         selectedFrame !== undefined && selection?.kind === "order"
             ? describeOrder(selectedFrame, selection.id)
             : null;
+    const inspectedOrder = selectedFrame && selection?.kind === "order"
+        ? selectedFrame.orders.find(o => o.id === selection.id) : undefined;
     const feed = recentEvents(allEvents, tick, 12);
     const orderList = selectedFrame === undefined ? { rows: [], upcoming: 0 } : buildOrderRows(selectedFrame);
     const highlightedId = selectedFrame === undefined ? null : highlightedOrder(selectedFrame, selection);
 
     useEffect(() => {
         if (!playing) return;
-        const id = window.setInterval(() => {
-            setTick((t) => Math.min(t + 1, lastTick));
-        }, 1000 / speed);
-        return () => window.clearInterval(id);
+        const paused = clock.current;
+        const startTick = paused?.speed === 0 && Math.floor(paused.startTick) === tickRef.current
+            ? paused.startTick : tickRef.current;
+        const current = { startedAt: performance.now(), startTick, speed };
+        clock.current = current;
+        let frame = 0;
+        const advance = (now: number) => {
+            const next = Math.min(lastTick, Math.floor(playbackPosition(current, now)));
+            if (next !== tickRef.current) setTick(next);
+            if (next < lastTick) frame = requestAnimationFrame(advance);
+        };
+        frame = requestAnimationFrame(advance);
+        return () => {
+            cancelAnimationFrame(frame);
+            if (clock.current === current) clock.current = {
+                startedAt: performance.now(), startTick: Math.min(lastTick, playbackPosition(current, performance.now())), speed: 0
+            };
+        };
     }, [playing, speed, lastTick]);
 
     useEffect(() => {
@@ -180,7 +245,9 @@ export function App() {
 
     useEffect(() => {
         function onKeyDown(e: KeyboardEvent): void {
+            if (e.key === "Escape" && placing) { cancelPlacement(); return; }
             const tag = e.target instanceof HTMLElement ? e.target.tagName : "";
+            if (placing || customEditing) return;
             const action = actionForKey(e.key, tag);
             if (action === null) return;
             e.preventDefault();
@@ -201,9 +268,10 @@ export function App() {
         }
         window.addEventListener("keydown", onKeyDown);
         return () => window.removeEventListener("keydown", onKeyDown);
-    }, [playing, tick, lastTick]);
+    }, [playing, tick, lastTick, placing, customEditing]);
 
     function restart(): void {
+        clock.current = null;
         setTick(0);
         setPlaying(false);
     }
@@ -216,6 +284,7 @@ export function App() {
         geo,
         network: world !== null ? world.network : activeNetwork,
         water: world?.water ?? [],
+        ...(world ? { zone: serviceBounds(world) } : {}),
         viewport,
         mapAvailable: !mapFailed,
         onMapUnavailable: () => setMapFailed(true)
@@ -226,6 +295,7 @@ export function App() {
             <header className="topbar">
                 <div className="brand">DispatchLab</div>
                 <div className="tagline">When to send a driver when food-ready times are uncertain</div>
+                {world === null && (
                 <label className="field">
                     <span>Seed</span>
                     <input
@@ -241,8 +311,33 @@ export function App() {
                         }}
                     />
                 </label>
-                <label className="field">
-                    <span>Load</span>
+                )}
+                {world !== null && (
+                    <div className="builder-anchor">
+                        <button aria-expanded={builderOpen} onClick={() => { setBuilderOpen(!builderOpen); setPlaying(false); cancelPlacement(); }}>
+                            Configure · {customActive ? "Custom scenario" : PRESET_LABELS[config.preset]}
+                        </button>
+                        {builderOpen && <ScenarioBuilder config={{ ...config, seed }} onClose={() => setBuilderOpen(false)}
+                            onApply={next => {
+                                setConfig(next); setSeed(next.seed); setBuilderOpen(false);
+                                setCustomActive(false); setCustomEditing(false);
+                                cancelPlacement(); setSelection(null); restart();
+                            }} />}
+                    </div>
+                )}
+                {world !== null && (
+                    <button onClick={startCustom}>Build Custom Scenario</button>
+                )}
+                {world !== null && custom && !customActive && <button onClick={() => {
+                    setCustomActive(true); setCustomEditing(true); setPlaying(false); setTick(0);
+                    setSelection(null); setBuilderOpen(false); cancelPlacement();
+                }}>Resume custom setup</button>}
+                {world !== null && customActive && <button disabled={placing} onClick={() => {
+                    if (customEditing) finishCustom();
+                    else { setCustomEditing(true); restart(); cancelPlacement(); setSelection(null); }
+                }}>{customEditing ? "Finish & run" : "Edit custom setup"}</button>}
+                {world === null && (                <label className="field">
+                    <span>Base load</span>
                     <select
                         value={load}
                         onChange={(e) => {
@@ -257,6 +352,7 @@ export function App() {
                         ))}
                     </select>
                 </label>
+                )}
                 <label className="field">
                     <span>Strategy</span>
                     <select
@@ -278,6 +374,8 @@ export function App() {
                     <select
                         value={view}
                         onChange={(e) => {
+                            cancelPlacement(); setBuilderOpen(false); setSelection(null);
+                            setCustomActive(false); setCustomEditing(false);
                             setView(e.target.value);
                             setMapFailed(false);
                             restart();
@@ -304,59 +402,59 @@ export function App() {
 
             <main className="main">
                 <section className="left">
+                    <div className="map-workspace">
                     <div className="stage" style={stageStyle}>
                         {showBaseline && (
                             <Replay
                                 state={frame(baseline)}
+                                nextState={baseline.history[Math.min(tick + 1, baseline.history.length - 1)]}
+                                playing={playing} clock={clock} tick={tick} mode={mode} onCancel={cancelPlacement}
                                 title={`${BASELINE.label} (baseline)`}
                                 {...mapProps}
                             />
                         )}
                         <Replay
+                            {...(placing ? { onPlace: placeDestination } : {})}
+                            customEditing={customEditing} showAllPlaces={customEditing}
+                            onCustomMove={moveCustom}
+                            resolvePlace={point => {
+                                if (!world) return null;
+                                const result = snapPlace(world, point);
+                                return result.ok ? result.point : null;
+                            }}
+                            mode={mode} onCancel={cancelPlacement} playing={playing} clock={clock} tick={tick}
+                            nextState={selected.history[Math.min(tick + 1, selected.history.length - 1)]}
                             state={selectedFrame}
                             title={differs ? selectedLabel : BASELINE.label}
                             {...mapProps}
                         />
                     </div>
-                    <div className="below">
-                        <ul className="legend">
-                            <li><span className="sw cook" />kitchen cooking</li>
-                            <li><span className="sw ready" />food ready</li>
-                            <li><span className="sw ring" />driver waiting for food</li>
-                            <li><span className="sw idle" />idle driver</li>
-                            <li><span className="sw busy" />busy driver</li>
-                        </ul>
-                        {mapFailed && (
-                            <p className="map-note warn">
-                                Map tiles could not be loaded. The local map rendering remains available. The simulation is
-                                unaffected. Choose a map again to retry.
-                            </p>
-                        )}
-                        {world !== null && (
-                            <p className="map-note">
-                                Real streets of {world.label}, from OpenStreetMap. 1 tick is about 1 minute and
-                                drivers cover {WORLD_SPEED} m per tick (an assumption). One-way restrictions
-                                are ignored, so a driver may use a one-way street in both directions.
-                            </p>
-                        )}
-                        {world === null && backdrop === "roads" && (
-                            <p className="map-note">
-                                Generated test city: drivers follow the streets, and distances and ETAs are
-                                road distances.
-                            </p>
-                        )}
-                        {backdrop === "map" && (
-                            <p className="map-note">
-                                {geo.label} backdrop. 1 cell is about {Math.round(geo.kmPerUnit * 1000)} m and
-                                1 tick about 1 minute (both display assumptions). Drivers move in straight lines,
-                                so distances and ETAs are straight-line, not road-routed.
-                            </p>
-                        )}
+                    {customEditing && <section className="custom-tools" aria-label="Custom scenario tools">
+                        <strong>Custom setup</strong>
+                        <p>Place resources and destinations. Drag markers to reposition them. Finish & run creates a delivery for each customer using the nearest reachable restaurant.</p>
+                        <small>{custom?.drivers.length ?? 0}/{SCENARIO_LIMITS.drivers} drivers · {custom?.restaurants.length ?? 0}/{SCENARIO_LIMITS.restaurants} restaurants · {custom?.customers.length ?? 0}/{SCENARIO_LIMITS.orders} customers</small>
+                        {(["driver", "restaurant", "customer"] as const).map(tool => <button key={tool}
+                            disabled={placing} onClick={() => {
+                                setPlacementError(null); dispatchMode({ type: "place", tool });
+                            }}>+ Add {tool}</button>)}
+                        {mode.kind === "place" && <button onClick={cancelPlacement}>Cancel placement</button>}
+                        {placementError && <p role="alert" className="warning">{placementError}</p>}
+                    </section>}
+                    <div className="map-hud">
+                        {world?.id === "ashiyana" && <MapTooltip className="zone-label"
+                            label="Active simulation zone Ashiyana Colony"
+                            help="The simulator currently uses a validated road network for Ashiyana Colony. Surrounding areas are shown for geographical context and are not yet operational simulation zones.">
+                            Active simulation zone - Ashiyana Colony
+                        </MapTooltip>}
+                        <MapLegend />
+                        {mapFailed && <span className="map-status">Map tiles unavailable. Local roads remain visible.</span>}
                     </div>
+                    </div>
+
                 </section>
                 <aside className="side">
                     <MetricsPanel
-                        cards={buildCards(selectedMetrics, differs ? baselineMetrics : null)}
+                        cards={buildCards(selectedMetrics, differs ? baselineMetrics : null, world === null ? undefined : WORLD_SECONDS_PER_TICK)}
                         baselineLabel={differs ? BASELINE.label : null}
                     />
                     {selection === null ? (
@@ -365,9 +463,16 @@ export function App() {
                             <p className="muted">Click a scooter, a restaurant or a home on the map.</p>
                         </section>
                     ) : selection.kind === "driver" ? (
-                        <DriverPanel info={driverInfo} />
+                        <DriverPanel info={driverInfo} {...(world === null ? {} : { secondsPerTick: WORLD_SECONDS_PER_TICK })} />
+                    ) : selection.kind === "restaurant" || selection.kind === "customer" ? (
+                        <section className="panel"><h2>{placeLabel(selection.id)}</h2>
+                            <p className="muted">{selection.kind === "restaurant" ? "Persistent restaurant location" : "Customer delivery destination"}</p>
+                        </section>
                     ) : (
-                        <OrderPanel info={orderInfo} />
+                        <><OrderPanel info={orderInfo} {...(world === null ? {} : { secondsPerTick: WORLD_SECONDS_PER_TICK })}
+                            {...(inspectedOrder?.restaurantId ? { restaurantId: inspectedOrder.restaurantId } : {})}
+                            {...(inspectedOrder?.customerId ? { customerId: inspectedOrder.customerId } : {})} />
+</>
                     )}
                     <ActivityPanel
                         events={feed}
@@ -381,7 +486,7 @@ export function App() {
 
             <footer className="timeline">
                 <div className="buttons">
-                    <button
+                    <button disabled={placing || customEditing}
                         onClick={() => {
                             if (playing) {
                                 setPlaying(false);
@@ -393,7 +498,7 @@ export function App() {
                     >
                         {playing ? "Pause" : "Play"}
                     </button>
-                    <button
+                    <button disabled={placing || customEditing}
                         onClick={() => {
                             setPlaying(false);
                             setTick((t) => Math.min(t + 1, lastTick));
@@ -401,7 +506,7 @@ export function App() {
                     >
                         Step
                     </button>
-                    <button onClick={restart} title="Stop and return to tick 0">
+                    <button disabled={placing} onClick={restart} title="Stop and return to tick 0">
                         Stop
                     </button>
                 </div>
@@ -416,6 +521,7 @@ export function App() {
                     </select>
                 </label>
                 <input
+                    disabled={placing || customEditing}
                     type="range"
                     aria-label="Timeline"
                     min={0}
@@ -448,4 +554,3 @@ export function App() {
         </div>
     );
 }
-
