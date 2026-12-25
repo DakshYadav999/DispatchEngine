@@ -1,16 +1,20 @@
-import type { Driver, RoadNetwork, SimulationState } from "@dispatchlab/engine";
+import type { Driver, RoadNetwork, SimulationState, WaterShape } from "@dispatchlab/engine";
 import type { Entity, Selection } from "./selection";
+import { SYNTHETIC_VIEWPORT, toCanvasX, toCanvasY, type Viewport } from "./viewport";
 import { customersToShow, restaurantsToShow, showsRestaurant, visibleOrders } from "./visibility";
 
-export const WORLD = { width: 20, height: 20 };
-export const CANVAS_SIZE = 600;
-const PADDING = 18;
+// The original 20 x 20 test world. Other worlds bring their own viewport.
+export const WORLD = SYNTHETIC_VIEWPORT.world;
+export const CANVAS_SIZE = SYNTHETIC_VIEWPORT.canvasWidth;
 
-export type Backdrop = "grid" | "map" | "roads";
+export type Backdrop = "grid" | "map" | "roads" | "world";
 
 export type DrawOptions = {
     backdrop?: Backdrop;
     network?: RoadNetwork | null;
+    water?: readonly WaterShape[];
+    viewport?: Viewport;
+    worldTiles?: boolean;
     selection?: Selection | null;
     hover?: Entity | null;
 };
@@ -20,6 +24,9 @@ const COLORS = {
     grid: "#161d26",
     roadMinor: "#27313d",
     roadMajor: "#9a7b35",
+    water: "#1d3a52",
+    waterFill: "#142a3b",
+    waterText: "#5f86a6",
     route: "#8b7cf6",
     area: "rgba(224, 160, 48, 0.45)",
     idle: "#6b8299",
@@ -34,24 +41,21 @@ const COLORS = {
     focus: "#f8fafc"
 };
 
-const PX_PER_UNIT_X = (CANVAS_SIZE - 2 * PADDING) / WORLD.width;
-const PX_PER_UNIT_Y = (CANVAS_SIZE - 2 * PADDING) / WORLD.height;
-
-// The part of the world the whole canvas covers, padding included.
+// The part of the test world the whole canvas covers, padding included.
 // A map behind the canvas must show exactly this area.
 export const VISIBLE_WORLD = {
-    minX: -PADDING / PX_PER_UNIT_X,
-    maxX: WORLD.width + PADDING / PX_PER_UNIT_X,
-    minY: -PADDING / PX_PER_UNIT_Y,
-    maxY: WORLD.height + PADDING / PX_PER_UNIT_Y
+    minX: -SYNTHETIC_VIEWPORT.pad / SYNTHETIC_VIEWPORT.scale,
+    maxX: WORLD.width + SYNTHETIC_VIEWPORT.pad / SYNTHETIC_VIEWPORT.scale,
+    minY: -SYNTHETIC_VIEWPORT.pad / SYNTHETIC_VIEWPORT.scale,
+    maxY: WORLD.height + SYNTHETIC_VIEWPORT.pad / SYNTHETIC_VIEWPORT.scale
 };
 
 export function sx(worldX: number): number {
-    return PADDING + worldX * PX_PER_UNIT_X;
+    return toCanvasX(SYNTHETIC_VIEWPORT, worldX);
 }
 
 export function sy(worldY: number): number {
-    return PADDING + worldY * PX_PER_UNIT_Y;
+    return toCanvasY(SYNTHETIC_VIEWPORT, worldY);
 }
 
 // ---------- icons: simple line drawings on a 24 x 24 grid ----------
@@ -173,29 +177,72 @@ function ring(
     ctx.restore();
 }
 
-function drawRoads(ctx: CanvasRenderingContext2D, network: RoadNetwork): void {
+type RoadStyle = { minor: number; major: number; frameAsMinor: boolean };
+
+function drawRoads(
+    ctx: CanvasRenderingContext2D,
+    network: RoadNetwork,
+    vp: Viewport,
+    style: RoadStyle
+): void {
     const maxX = Math.max(...network.nodes.map((n) => n.x));
     const maxY = Math.max(...network.nodes.map((n) => n.y));
     const onEdge = (n: { x: number; y: number }): boolean =>
         n.x === 0 || n.y === 0 || n.x === maxX || n.y === maxY;
-    // The outermost streets form a frame. Draw them like side streets, so only real arterials stand out.
+    // In the generated test city the outermost streets form a frame; draw it like side streets.
     const arterial = (e: { a: number; b: number; major: boolean }): boolean =>
-        e.major && !(onEdge(network.nodes[e.a]!) && onEdge(network.nodes[e.b]!));
+        e.major && !(style.frameAsMinor && onEdge(network.nodes[e.a]!) && onEdge(network.nodes[e.b]!));
+
     ctx.lineCap = "round";
+    ctx.lineJoin = "round";
     for (const major of [false, true]) {
         ctx.strokeStyle = major ? COLORS.roadMajor : COLORS.roadMinor;
-        ctx.lineWidth = major ? 6 : 3;
+        ctx.lineWidth = major ? style.major : style.minor;
         for (const e of network.edges) {
             if (arterial(e) !== major) continue;
             const a = network.nodes[e.a]!;
             const b = network.nodes[e.b]!;
             ctx.beginPath();
-            ctx.moveTo(sx(a.x), sy(a.y));
-            ctx.lineTo(sx(b.x), sy(b.y));
+            ctx.moveTo(toCanvasX(vp, a.x), toCanvasY(vp, a.y));
+            ctx.lineTo(toCanvasX(vp, b.x), toCanvasY(vp, b.y));
             ctx.stroke();
         }
     }
     ctx.lineCap = "butt";
+}
+
+function drawWater(ctx: CanvasRenderingContext2D, water: readonly WaterShape[], vp: Viewport): void {
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.setLineDash([]);
+    for (const w of water) {
+        if (w.points.length < 2) continue;
+        ctx.beginPath();
+        w.points.forEach((p, i) => {
+            const x = toCanvasX(vp, p.x);
+            const y = toCanvasY(vp, p.y);
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+        });
+        if (w.closed && w.barrier) {
+            ctx.closePath();
+            ctx.fillStyle = COLORS.waterFill;
+            ctx.fill();
+        }
+        ctx.strokeStyle = COLORS.water;
+        ctx.lineWidth = w.barrier ? Math.max(6, 22 * vp.scale) : Math.max(2, 5 * vp.scale);
+        ctx.stroke();
+    }
+    ctx.fillStyle = COLORS.waterText;
+    ctx.font = "11px 'IBM Plex Sans', system-ui, sans-serif";
+    ctx.textAlign = "center";
+    for (const w of water) {
+        if (w.name === null || w.points.length < 2) continue;
+        const mid = w.points[Math.floor(w.points.length / 2)]!;
+        ctx.fillText(w.name, toCanvasX(vp, mid.x), toCanvasY(vp, mid.y) - 12);
+    }
+    ctx.restore();
 }
 
 function focusOf(
@@ -213,15 +260,19 @@ function focusOf(
     return { driverId: order?.driverId ?? null, orderId: sel.id };
 }
 
-function centerOf(state: SimulationState, entity: Entity): { x: number; y: number } | null {
+function centerOf(
+    state: SimulationState,
+    entity: Entity,
+    vp: Viewport
+): { x: number; y: number } | null {
     if (entity.kind === "driver") {
         const d = state.drivers.find((x) => x.id === entity.id);
-        return d === undefined ? null : { x: sx(d.location.x), y: sy(d.location.y) };
+        return d === undefined ? null : { x: toCanvasX(vp, d.location.x), y: toCanvasY(vp, d.location.y) };
     }
     const o = state.orders.find((x) => x.id === entity.id);
     if (o === undefined) return null;
     const p = entity.kind === "restaurant" ? o.pickup : o.dropoff;
-    return { x: sx(p.x), y: sy(p.y) };
+    return { x: toCanvasX(vp, p.x), y: toCanvasY(vp, p.y) };
 }
 
 export function drawState(
@@ -233,37 +284,53 @@ export function drawState(
     const network = options.network ?? null;
     const selection = options.selection ?? null;
     const hover = options.hover ?? null;
+    const vp = options.viewport ?? SYNTHETIC_VIEWPORT;
     const icon = icons();
+    const px = (x: number): number => toCanvasX(vp, x);
+    const py = (y: number): number => toCanvasY(vp, y);
 
     ctx.setLineDash([]);
 
-    if (backdrop === "roads" && network !== null) {
+    if (backdrop === "world" && network !== null) {
+        if (options.worldTiles) {
+            ctx.clearRect(0, 0, vp.canvasWidth, vp.canvasHeight);
+        } else {
+            ctx.fillStyle = COLORS.background;
+            ctx.fillRect(0, 0, vp.canvasWidth, vp.canvasHeight);
+        }
+        drawWater(ctx, options.water ?? [], vp);
+        drawRoads(ctx, network, vp, {
+            minor: Math.max(2, 6 * vp.scale),
+            major: Math.max(3.5, 11 * vp.scale),
+            frameAsMinor: false
+        });
+    } else if (backdrop === "roads" && network !== null) {
         ctx.fillStyle = COLORS.background;
-        ctx.fillRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
-        drawRoads(ctx, network);
+        ctx.fillRect(0, 0, vp.canvasWidth, vp.canvasHeight);
+        drawRoads(ctx, network, vp, { minor: 3, major: 6, frameAsMinor: true });
     } else if (backdrop === "map") {
         // transparent, so the map shows through; mark the simulated area
-        ctx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+        ctx.clearRect(0, 0, vp.canvasWidth, vp.canvasHeight);
         ctx.strokeStyle = COLORS.area;
         ctx.lineWidth = 1;
         ctx.setLineDash([6, 6]);
-        ctx.strokeRect(sx(0), sy(0), sx(WORLD.width) - sx(0), sy(WORLD.height) - sy(0));
+        ctx.strokeRect(px(0), py(0), px(vp.world.width) - px(0), py(vp.world.height) - py(0));
         ctx.setLineDash([]);
     } else {
         ctx.fillStyle = COLORS.background;
-        ctx.fillRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+        ctx.fillRect(0, 0, vp.canvasWidth, vp.canvasHeight);
         ctx.strokeStyle = COLORS.grid;
         ctx.lineWidth = 1;
-        for (let v = 0; v <= WORLD.width; v += 5) {
+        for (let v = 0; v <= vp.world.width; v += 5) {
             ctx.beginPath();
-            ctx.moveTo(sx(v), sy(0));
-            ctx.lineTo(sx(v), sy(WORLD.height));
+            ctx.moveTo(px(v), py(0));
+            ctx.lineTo(px(v), py(vp.world.height));
             ctx.stroke();
         }
-        for (let v = 0; v <= WORLD.height; v += 5) {
+        for (let v = 0; v <= vp.world.height; v += 5) {
             ctx.beginPath();
-            ctx.moveTo(sx(0), sy(v));
-            ctx.lineTo(sx(WORLD.width), sy(v));
+            ctx.moveTo(px(0), py(v));
+            ctx.lineTo(px(vp.world.width), py(v));
             ctx.stroke();
         }
     }
@@ -273,7 +340,7 @@ export function drawState(
     const focus = focusOf(selection, state);
     const active = visibleOrders(state);
 
-        // each busy driver's route, drawn with a dark casing so it never blends into the roads
+    // each busy driver's route, drawn with a dark casing so it never blends into the roads
     for (const o of active) {
         if (o.status !== "assigned" && o.status !== "picked_up") continue;
         const driver = o.driverId === undefined ? undefined : driverById.get(o.driverId);
@@ -282,12 +349,12 @@ export function drawState(
         const focused = o.id === focus.orderId;
 
         const path = new Path2D();
-        path.moveTo(sx(driver.location.x), sy(driver.location.y));
+        path.moveTo(px(driver.location.x), py(driver.location.y));
         const route = driver.route;
         if (route !== undefined && route.length > 0) {
-            for (const p of route) path.lineTo(sx(p.x), sy(p.y));
+            for (const p of route) path.lineTo(px(p.x), py(p.y));
         } else {
-            path.lineTo(sx(target.x), sy(target.y));
+            path.lineTo(px(target.x), py(target.y));
         }
 
         ctx.save();
@@ -306,8 +373,8 @@ export function drawState(
 
     // customers' homes: purple while their food is on its way
     for (const o of customersToShow(state)) {
-        const x = sx(o.dropoff.x);
-        const y = sy(o.dropoff.y);
+        const x = px(o.dropoff.x);
+        const y = py(o.dropoff.y);
         const delivering = o.status === "picked_up";
         ctx.fillStyle = delivering ? COLORS.route : COLORS.panel;
         ctx.strokeStyle = delivering ? COLORS.route : COLORS.muted;
@@ -321,8 +388,8 @@ export function drawState(
 
     // restaurants: outlined while cooking, filled once the food is ready
     for (const o of restaurantsToShow(state)) {
-        const x = sx(o.pickup.x);
-        const y = sy(o.pickup.y);
+        const x = px(o.pickup.x);
+        const y = py(o.pickup.y);
         const ready = o.readyAt === undefined || o.readyAt <= state.time;
         roundedRect(ctx, x - 12, y - 12, 24, 24, 6);
         ctx.fillStyle = ready ? COLORS.amber : COLORS.panel;
@@ -341,8 +408,8 @@ export function drawState(
         }
     }
     for (const d of state.drivers) {
-        const x = sx(d.location.x);
-        const y = sy(d.location.y);
+        const x = px(d.location.x);
+        const y = py(d.location.y);
         ctx.fillStyle = COLORS[d.status];
         ctx.strokeStyle = COLORS.outline;
         ctx.lineWidth = 2;
@@ -364,20 +431,18 @@ export function drawState(
 
         if (focus.driverId !== null) {
             const d = driverById.get(focus.driverId);
-            if (d !== undefined) {
-                (driverChosen ? strong : soft)(sx(d.location.x), sy(d.location.y), 19);
-            }
+            if (d !== undefined) (driverChosen ? strong : soft)(px(d.location.x), py(d.location.y), 19);
         }
         const order = focus.orderId === null ? undefined : state.orders.find((o) => o.id === focus.orderId);
         if (order !== undefined && visibleOrders(state).some((o) => o.id === order.id)) {
             const mark = driverChosen ? soft : strong;
-            if (showsRestaurant(order)) mark(sx(order.pickup.x), sy(order.pickup.y), 18);
-            mark(sx(order.dropoff.x), sy(order.dropoff.y), 15);
+            if (showsRestaurant(order)) mark(px(order.pickup.x), py(order.pickup.y), 18);
+            mark(px(order.dropoff.x), py(order.dropoff.y), 15);
         }
     }
 
     if (hover !== null) {
-        const c = centerOf(state, hover);
+        const c = centerOf(state, hover, vp);
         if (c !== null) ring(ctx, c.x, c.y, hover.kind === "customer" ? 14 : 17, COLORS.glyph, 1.5, 0.9);
     }
 }

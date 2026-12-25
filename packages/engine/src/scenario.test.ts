@@ -59,7 +59,32 @@ describe("generateScenario", () => {
         expect(generateScenario({ ...config, driverCount: 0 }).drivers).toEqual([]);
         expect(generateScenario({ ...config, orderCount: 0 }).orders).toEqual([]);
     });
+    it("accepts fractional world dimensions", () => {
+        const s = generateScenario({
+            ...config,
+            width: 4315.86,
+            height: 6571.9
+        });
 
+        expect(s.drivers).toHaveLength(config.driverCount);
+        expect(s.orders).toHaveLength(config.orderCount);
+
+        const inside = (p: { x: number; y: number }) =>
+            p.x >= 0 && p.x <= 4315.86 &&
+            p.y >= 0 && p.y <= 6571.9;
+
+        expect(s.drivers.every((d) => inside(d.location))).toBe(true);
+        expect(s.orders.every((o) =>
+            inside(o.pickup) && inside(o.dropoff)
+        )).toBe(true);
+    });
+
+    it("rejects non-finite or negative world dimensions", () => {
+        expect(() => generateScenario({ ...config, width: -1 })).toThrow();
+        expect(() => generateScenario({ ...config, height: -1 })).toThrow();
+        expect(() => generateScenario({ ...config, width: Infinity })).toThrow();
+        expect(() => generateScenario({ ...config, height: NaN })).toThrow();
+    });
     it("rejects invalid configs", () => {
         expect(() => generateScenario({ ...config, driverCount: -1 })).toThrow();
         expect(() => generateScenario({ ...config, orderCount: 1.5 })).toThrow();

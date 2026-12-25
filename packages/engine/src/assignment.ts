@@ -30,6 +30,7 @@ export type StrategyContext = {
     predictionErrors: number[];
     // The world's distance: straight-line by default, road distance when the world has roads.
     distance?: Measure;
+    speed?: number; // world units a driver covers per tick; strategies use it to turn distance into time
 };
 
 export type AssignmentStrategy = (

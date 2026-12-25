@@ -1,0 +1,52 @@
+﻿Mode: eval (seeds 101-150), pooled over loads 60%, 80%, 95%
+
+exact predictions
+Strategy                Avg delivery  p95    Driver wait  Food wait  vs immediate (better/worse/same)
+----------------------  ------------  -----  -----------  ---------  --------------------------------
+immediate (nearest)     29.95         43.40  5.57         3.35       (baseline)                      
+fixed buffer 6          29.61         43.64  2.45         3.00       104/38/8                        
+fixed buffer 9          29.76         43.40  3.57         3.16       96/39/15                        
+adaptive q0.85 slack 1  29.86         44.16  0.96         3.26       77/71/2                         
+
+noise +-3
+Strategy                Avg delivery  p95    Driver wait  Food wait  vs immediate (better/worse/same)
+----------------------  ------------  -----  -----------  ---------  --------------------------------
+immediate (nearest)     29.95         43.40  5.57         3.35       (baseline)                      
+fixed buffer 6          29.67         43.33  2.49         3.06       100/46/4                        
+fixed buffer 9          29.74         43.39  3.62         3.14       97/38/15                        
+adaptive q0.85 slack 1  29.84         43.82  1.76         3.24       81/66/3                         
+
+noise +-6
+Strategy                Avg delivery  p95    Driver wait  Food wait  vs immediate (better/worse/same)
+----------------------  ------------  -----  -----------  ---------  --------------------------------
+immediate (nearest)     29.95         43.40  5.57         3.35       (baseline)                      
+fixed buffer 6          29.90         43.83  2.51         3.29       80/67/3                         
+fixed buffer 9          29.72         43.26  3.54         3.11       97/37/16                        
+adaptive q0.85 slack 1  29.97         43.75  2.33         3.37       76/73/1                         
+
+optimistic (bias -4), noise +-3
+Strategy                Avg delivery  p95    Driver wait  Food wait  vs immediate (better/worse/same)
+----------------------  ------------  -----  -----------  ---------  --------------------------------
+immediate (nearest)     29.95         43.40  5.57         3.35       (baseline)                      
+fixed buffer 6          29.77         43.47  3.91         3.17       97/36/17                        
+fixed buffer 9          29.85         43.33  4.66         3.24       71/32/47                        
+adaptive q0.85 slack 1  29.79         43.57  2.34         3.18       86/61/3                         
+
+pessimistic (bias +4), noise +-3
+Strategy                Avg delivery  p95    Driver wait  Food wait  vs immediate (better/worse/same)
+----------------------  ------------  -----  -----------  ---------  --------------------------------
+immediate (nearest)     29.95         43.40  5.57         3.35       (baseline)                      
+fixed buffer 6          30.15         44.37  0.85         3.54       58/87/5                         
+fixed buffer 9          29.66         43.51  2.06         3.05       91/53/6                         
+adaptive q0.85 slack 1  29.92         43.97  1.16         3.31       71/77/2                         
+
+SELECTION SUMMARY (all prediction conditions)
+Strategy                Worst delivery penalty vs immediate  Mean driver wait  Mean food wait  <= 0.1?  <= 0.3? (the rule)  <= 0.5?
+----------------------  -----------------------------------  ----------------  --------------  -------  ------------------  -------
+fixed buffer 6          0.20                                 2.44              3.21            no       yes                 yes    
+fixed buffer 9          -0.10                                3.49              3.14            yes      yes                 yes    
+adaptive q0.85 slack 1  0.02                                 1.71              3.27            yes      yes                 yes    
+
+RULE RESULT (lowest mean driver wait among rows within 0.3):
+  fixed buffer: fixed buffer 6
+  adaptive:     adaptive q0.85 slack 1

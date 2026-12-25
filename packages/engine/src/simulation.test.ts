@@ -674,3 +674,21 @@ describe("what strategies can learn from", () => {
         expect(received).toEqual([]);
     });
 });
+describe("tick and strategy speed", () => {
+    it("tells strategies the driver speed", () => {
+        let seen: number | undefined;
+        const spy: AssignmentStrategy = (_orders, _drivers, _time, context) => {
+            seen = context?.speed;
+            return [];
+        };
+        const state = makeState(
+            0,
+            [makeDriver("A", 0, 0, "idle")],
+            [makeOrder("o", { x: 1, y: 1 }, { x: 2, y: 2 }, "created", 0)]
+        );
+        tick(state, 250, spy);
+        expect(seen).toBe(250);
+        tick(state, undefined, spy);
+        expect(seen).toBe(1);
+    });
+});

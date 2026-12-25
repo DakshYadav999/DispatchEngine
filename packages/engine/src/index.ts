@@ -13,3 +13,4 @@ export * from "./stats.js";
 export * from "./load.js";
 export * from "./roads.js";
 export * from "./snapping.js";
+export * from "./world.js";

@@ -26,7 +26,7 @@ export function createScoringStrategy(options: ScoringOptions): AssignmentStrate
 
             for (const driver of available) {
                 const idleTime = Math.max(0, time - (driver.idleSince ?? 0));
-                const score = (context?.distance ?? distance)(driver.location, order.pickup) - idleWeight * idleTime;
+                const score = (context?.distance ?? distance)(driver.location, order.pickup) / (context?.speed ?? 1) - idleWeight * idleTime;
                 if (score < bestScore) {   // strict <, so ties go to the earlier driver
                     best = driver;
                     bestScore = score;
@@ -77,7 +77,7 @@ export function createJustInTimeStrategy(options: JitOptions): AssignmentStrateg
             if (driver === undefined) continue;
 
             if (order.predictedReadyAt !== undefined) {
-                const travelTime = (context?.distance ?? distance)(driver.location, order.pickup) / driverSpeed;
+                const travelTime = (context?.distance ?? distance)(driver.location, order.pickup) / (context?.speed ?? driverSpeed);
                 const departAt = order.predictedReadyAt - travelTime - buffer;
                 // Too early: hold the order and leave the driver free for other orders.
                 if (time < departAt) continue;

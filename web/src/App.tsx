@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+﻿import { useEffect, useMemo, useState } from "react";
 import type { CSSProperties } from "react";
 import {
     computeMetrics,
@@ -6,43 +6,79 @@ import {
     generateRoadNetwork,
     generateScenario,
     orderCountForLoad,
+    placeOnNodes,
     runSimulation,
     strategyRegistry,
+    type LoadedWorld,
     type RoadNetwork,
     type RunResult,
     type SimulationState
 } from "@dispatchlab/engine";
-import { DriverPanel } from "./DriverPanel";
 import { ActivityPanel } from "./ActivityPanel";
+import { DriverPanel } from "./DriverPanel";
 import { MetricsPanel } from "./MetricsPanel";
 import { OrderPanel } from "./OrderPanel";
 import { Replay } from "./Replay";
+import type { Backdrop } from "./drawState";
 import { describeDriver } from "./driverView";
 import { deriveAllEvents, recentEvents } from "./events";
-import { VIEW_OPTIONS, initialView, resolveView } from "./geo";
+import { VIEW_OPTIONS, gridToLatLng, initialView, resolveView } from "./geo";
+import { availableWorlds } from "./maps/index";
 import { buildCards } from "./metricsView";
-import { describeOrder } from "./orderView";
 import { buildOrderRows, highlightedOrder } from "./orderRows";
+import { describeOrder } from "./orderView";
 import type { Selection } from "./selection";
 import { actionForKey } from "./shortcuts";
 import { countState } from "./stateCounts";
+import { SYNTHETIC_VIEWPORT, makeCameraViewport } from "./viewport";
 
+// The built-in test city: a 20 x 20 grid where one unit is one tick of travel.
 const AREA = { width: 20, height: 20, driverCount: 10, duration: 100 };
+const SYNTHETIC_SPEED = 1;
+const ROAD_SEED = 7;
+
+// A real neighbourhood, measured in metres. Drivers travel 250 m per tick: about 15 km/h if one tick is a
+// minute. That is an assumption, not a measurement.
+const WORLD_RUN = { driverCount: 5, duration: 90 };
+const WORLD_SPEED = 250;
+
 const PREP = { minPrep: 5, maxPrep: 25, predictionNoise: 3, predictionBias: 0 };
 const MAX_TICKS = 3000;
 const SPEEDS = [1, 4, 12];
 const LOADS = [0.6, 0.8, 0.95];
-const DRIVER_SPEED = 1; // the engine's default speed, used here for ETAs
-const ROAD_SEED = 7;
 const BASELINE = strategyRegistry[0]!;
 
-function simulate(
-    seed: number,
-    load: number,
-    strategyId: string,
-    network: RoadNetwork | null
-): RunResult {
+const WORLD_OPTIONS = availableWorlds.map((w) => ({ value: `world:${w.id}`, label: `${w.label} (real roads)` }));
+const VIEW_CHOICES = [
+    ...WORLD_OPTIONS,
+    ...VIEW_OPTIONS.map((o) => (o.value === "roads" ? { ...o, label: "Synthetic roads (test city)" } : o))
+];
+
+type Source = { world: LoadedWorld | null; network: RoadNetwork | null };
+
+function simulate(seed: number, load: number, strategyId: string, source: Source): RunResult {
     const info = strategyRegistry.find((s) => s.id === strategyId) ?? BASELINE;
+    const { world, network } = source;
+
+    if (world !== null) {
+        // Real streets: places are road nodes, distances are metres, drivers move at WORLD_SPEED per tick.
+        const area = { width: world.width, height: world.height, ...WORLD_RUN, driverSpeed: WORLD_SPEED };
+        const base = generateScenario({
+            seed,
+            width: area.width,
+            height: area.height,
+            driverCount: area.driverCount,
+            duration: area.duration,
+            orderCount: orderCountForLoad(area, load),
+            prep: PREP
+        });
+        return runSimulation(placeOnNodes(base, world.network, seed), {
+            maxTicks: MAX_TICKS,
+            driverSpeed: WORLD_SPEED,
+            strategy: info.strategy
+        });
+    }
+
     const initial = generateScenario({
         ...AREA,
         seed,
@@ -58,7 +94,11 @@ export function App() {
     const [load, setLoad] = useState(0.8);
     const [strategyId, setStrategyId] = useState(BASELINE.id);
     const [comparing, setComparing] = useState(true);
-    const [view, setView] = useState(() => initialView(window.location.search));
+    const [view, setView] = useState(() => {
+        const requested = initialView(window.location.search);
+        // ?map=off starts on the plain grid; otherwise prefer a real neighbourhood when one is available
+        return requested === "grid" ? "grid" : (WORLD_OPTIONS[0]?.value ?? requested);
+    });
     const [mapFailed, setMapFailed] = useState(false);
     const [tick, setTick] = useState(0);
     const [playing, setPlaying] = useState(false);
@@ -66,20 +106,37 @@ export function App() {
     const [selection, setSelection] = useState<Selection | null>(null);
 
     const roads = useMemo(() => generateRoadNetwork(defaultRoadConfig(ROAD_SEED)), []);
+    const world = useMemo(() => availableWorlds.find((w) => `world:${w.id}` === view) ?? null, [view]);
     const resolved = resolveView(view);
     const geo = resolved.geo;
-    const backdrop = mapFailed ? "grid" : resolved.backdrop;
-    const activeNetwork = backdrop === "roads" ? roads : null;
+    const backdrop: Backdrop = world !== null ? "world" : mapFailed ? "grid" : resolved.backdrop;
+    const activeNetwork = world === null && backdrop === "roads" ? roads : null;
+    const driverSpeed = world !== null ? WORLD_SPEED : SYNTHETIC_SPEED;
+    const viewport = useMemo(() => {
+        if (world !== null) {
+            // Ashiyana's dense residential street cluster, in local metres.
+            // Other imported worlds default to a centred, bounded window.
+            const center = world.id === "ashiyana"
+                ? { x: 1950, y: 2675 }
+                : { x: world.width / 2, y: world.height / 2 };
+            return makeCameraViewport(world, center, Math.min(2800, world.width), 1000, 625, world.geo);
+        }
+        if (backdrop === "map") {
+            const nw = gridToLatLng({ x: 0, y: 0 }, SYNTHETIC_VIEWPORT.world, geo);
+            const se = gridToLatLng({ x: 20, y: 20 }, SYNTHETIC_VIEWPORT.world, geo);
+            return makeCameraViewport(SYNTHETIC_VIEWPORT.world, { x: 10, y: 10 }, 20 * 600 / 564, 600, 600,
+                { north: nw.lat, south: se.lat, west: nw.lng, east: se.lng });
+        }
+        return SYNTHETIC_VIEWPORT;
+    }, [world, backdrop, geo]);
+    const source = useMemo<Source>(() => ({ world, network: activeNetwork }), [world, activeNetwork]);
 
     // Both runs use the same seed, so they start from exactly the same world.
     const selected = useMemo(
-        () => simulate(seed, load, strategyId, activeNetwork),
-        [seed, load, strategyId, activeNetwork]
+        () => simulate(seed, load, strategyId, source),
+        [seed, load, strategyId, source]
     );
-    const baseline = useMemo(
-        () => simulate(seed, load, BASELINE.id, activeNetwork),
-        [seed, load, activeNetwork]
-    );
+    const baseline = useMemo(() => simulate(seed, load, BASELINE.id, source), [seed, load, source]);
     const selectedMetrics = useMemo(() => computeMetrics(selected), [selected]);
     const baselineMetrics = useMemo(() => computeMetrics(baseline), [baseline]);
     const allEvents = useMemo(() => deriveAllEvents(selected.history), [selected]);
@@ -99,7 +156,7 @@ export function App() {
     const counts = selectedFrame === undefined ? null : countState(selectedFrame);
     const driverInfo =
         selectedFrame !== undefined && selection?.kind === "driver"
-            ? describeDriver(selectedFrame, selection.id, DRIVER_SPEED)
+            ? describeDriver(selectedFrame, selection.id, driverSpeed)
             : null;
     const orderInfo =
         selectedFrame !== undefined && selection?.kind === "order"
@@ -108,6 +165,7 @@ export function App() {
     const feed = recentEvents(allEvents, tick, 12);
     const orderList = selectedFrame === undefined ? { rows: [], upcoming: 0 } : buildOrderRows(selectedFrame);
     const highlightedId = selectedFrame === undefined ? null : highlightedOrder(selectedFrame, selection);
+
     useEffect(() => {
         if (!playing) return;
         const id = window.setInterval(() => {
@@ -151,6 +209,17 @@ export function App() {
     }
 
     const stageStyle = { "--cols": showBaseline ? 2 : 1 } as CSSProperties;
+    const mapProps = {
+        selection,
+        onSelect: setSelection,
+        backdrop,
+        geo,
+        network: world !== null ? world.network : activeNetwork,
+        water: world?.water ?? [],
+        viewport,
+        mapAvailable: !mapFailed,
+        onMapUnavailable: () => setMapFailed(true)
+    };
 
     return (
         <div className="app">
@@ -205,15 +274,16 @@ export function App() {
                     </select>
                 </label>
                 <label className="field">
-                    <span>Backdrop</span>
+                    <span>Map</span>
                     <select
                         value={view}
                         onChange={(e) => {
                             setView(e.target.value);
                             setMapFailed(false);
+                            restart();
                         }}
                     >
-                        {VIEW_OPTIONS.map((o) => (
+                        {VIEW_CHOICES.map((o) => (
                             <option key={o.value} value={o.value}>
                                 {o.label}
                             </option>
@@ -239,23 +309,13 @@ export function App() {
                             <Replay
                                 state={frame(baseline)}
                                 title={`${BASELINE.label} (baseline)`}
-                                selection={selection}
-                                onSelect={setSelection}
-                                backdrop={backdrop}
-                                geo={geo}
-                                network={activeNetwork}
-                                onMapUnavailable={() => setMapFailed(true)}
+                                {...mapProps}
                             />
                         )}
                         <Replay
                             state={selectedFrame}
                             title={differs ? selectedLabel : BASELINE.label}
-                            selection={selection}
-                            onSelect={setSelection}
-                            backdrop={backdrop}
-                            geo={geo}
-                            network={activeNetwork}
-                            onMapUnavailable={() => setMapFailed(true)}
+                            {...mapProps}
                         />
                     </div>
                     <div className="below">
@@ -268,13 +328,20 @@ export function App() {
                         </ul>
                         {mapFailed && (
                             <p className="map-note warn">
-                                Map tiles could not be loaded, so the plain grid is shown. The simulation is
-                                unaffected. Choose a map backdrop again to retry.
+                                Map tiles could not be loaded. The local map rendering remains available. The simulation is
+                                unaffected. Choose a map again to retry.
                             </p>
                         )}
-                        {backdrop === "roads" && (
+                        {world !== null && (
                             <p className="map-note">
-                                Synthetic road network: drivers follow the streets, and distances and ETAs are
+                                Real streets of {world.label}, from OpenStreetMap. 1 tick is about 1 minute and
+                                drivers cover {WORLD_SPEED} m per tick (an assumption). One-way restrictions
+                                are ignored, so a driver may use a one-way street in both directions.
+                            </p>
+                        )}
+                        {world === null && backdrop === "roads" && (
+                            <p className="map-note">
+                                Generated test city: drivers follow the streets, and distances and ETAs are
                                 road distances.
                             </p>
                         )}
@@ -334,7 +401,9 @@ export function App() {
                     >
                         Step
                     </button>
-                    <button onClick={restart} title="Stop and return to tick 0">Stop</button>
+                    <button onClick={restart} title="Stop and return to tick 0">
+                        Stop
+                    </button>
                 </div>
                 <label className="field">
                     <span>Speed (ticks/s)</span>
@@ -379,3 +448,4 @@ export function App() {
         </div>
     );
 }
+

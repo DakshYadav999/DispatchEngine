@@ -27,6 +27,11 @@ function assertWholeNumber(name: string, value: number): void {
         throw new RangeError(`${name} must be a whole number >= 0, got ${value}`);
     }
 }
+function assertDimension(name: string, value: number): void {
+    if (!Number.isFinite(value) || value < 0) {
+        throw new RangeError(`${name} must be a finite number >= 0, got ${value}`);
+    }
+}
 
 function assertPrep(prep: PrepConfig): void {
     assertWholeNumber("minPrep", prep.minPrep);
@@ -102,8 +107,8 @@ export function generateOrders(
 
 export function generateScenario(config: ScenarioConfig): SimulationState {
     const { seed, width, height, driverCount, orderCount, duration, prep } = config;
-    assertWholeNumber("width", width);
-    assertWholeNumber("height", height);
+    assertDimension("width", width);
+    assertDimension("height", height);
     assertWholeNumber("driverCount", driverCount);
     assertWholeNumber("orderCount", orderCount);
     assertWholeNumber("duration", duration);

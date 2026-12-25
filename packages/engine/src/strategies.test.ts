@@ -307,3 +307,23 @@ describe("adaptive buffer in a full run", () => {
         expect(adaptive.avgFoodWait!).toBeLessThan(fixed.avgFoodWait! - 1);
     });
 });
+describe("strategies use the world's driver speed", () => {
+    it("just-in-time turns road metres into ticks with the world speed", () => {
+        const o = { ...order("o", 0, 0), predictedReadyAt: 20 };
+        const far = driver("A", 500, 0); // 500 m away: 2 ticks at 250 m per tick
+        const jit = createJustInTimeStrategy({ buffer: 0 });
+        const ctx = { predictionErrors: [], speed: 250 };
+        expect(jit([o], [far], 17, ctx)).toEqual([]);
+        expect(jit([o], [far], 18, ctx)).toHaveLength(1);
+    });
+
+    it("scoring compares distance in ticks, so the idle bonus keeps its meaning", () => {
+        const o = order("o", 0, 0);
+        const justFinished = driver("A", 500, 0, 10); // 2 ticks away, idle for 0 ticks at time 10
+        const rested = driver("B", 750, 0);           // 3 ticks away, idle for 10 ticks
+        const scoring = createScoringStrategy({ idleWeight: 0.5 });
+        expect(scoring([o], [justFinished, rested], 10, { predictionErrors: [], speed: 250 }))
+            .toEqual([{ orderId: "o", driverId: "B" }]);
+        expect(scoring([o], [justFinished, rested], 10)).toEqual([{ orderId: "o", driverId: "A" }]); // speed 1, as before
+    });
+});

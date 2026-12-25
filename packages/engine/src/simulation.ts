@@ -7,7 +7,7 @@ export function tick(
     driverSpeed: number = 1,
     strategy: AssignmentStrategy = nearestDriverStrategy
 ): SimulationState {
-    const assignedState = assignOrders(state, strategy);
+    const assignedState = assignOrders(state, strategy, driverSpeed);
     const movedState = advanceDeliveries(assignedState, driverSpeed);
 
     return {
@@ -44,7 +44,8 @@ function observedPredictionErrors(state: SimulationState): number[] {
 
 export function assignOrders(
     state: SimulationState,
-    strategy: AssignmentStrategy = nearestDriverStrategy
+    strategy: AssignmentStrategy = nearestDriverStrategy,
+    driverSpeed: number = 1
 ): SimulationState {
         // On a road network, an order whose customer cannot be reached from its restaurant could never
     // be delivered, so it is never assigned. It stays "created" and counts as unassigned.
@@ -63,6 +64,7 @@ export function assignOrders(
     const network = state.network;
     const assignments = strategy(waiting.map(hideTruth), idle, state.time, {
         predictionErrors: observedPredictionErrors(state),
+        speed: driverSpeed,
         ...(network === undefined
             ? {}
             : { distance: (a: Point, b: Point) => networkDistance(network, a, b) })
