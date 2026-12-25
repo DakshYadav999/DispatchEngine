@@ -1,16 +1,18 @@
+import { formatDuration } from "./displayUnits";
 import type { OrderInfo } from "./orderView";
+import { placeLabel } from "./orderPlacement";
 
-type Props = { info: OrderInfo | null };
+type Props = { info: OrderInfo | null; secondsPerTick?: number; restaurantId?: string; customerId?: string };
 
-function kitchenText(info: OrderInfo): string {
+function kitchenText(info: OrderInfo, secondsPerTick?: number): string {
     if (info.kitchen === "none") return "no prep time modelled";
-    if (info.kitchen === "cooking") return `cooking, ready in ${info.readyIn} ticks`;
+    if (info.kitchen === "cooking") return "Cooking, ready in " + formatDuration(info.readyIn ?? 0, secondsPerTick);
     return info.readyFor !== null && info.readyFor > 0
-        ? `ready, waiting ${info.readyFor} ticks for a driver`
+        ? "Ready, waiting " + formatDuration(info.readyFor, secondsPerTick) + " for a driver"
         : "ready";
 }
 
-export function OrderPanel({ info }: Props) {
+export function OrderPanel({ info, secondsPerTick, restaurantId, customerId }: Props) {
     if (info === null) {
         return (
             <section className="panel">
@@ -30,13 +32,15 @@ export function OrderPanel({ info }: Props) {
     return (
         <section className="panel">
             <h2>
-                {info.id} <span className="badge">{info.stage}</span>
+                {placeLabel(info.id)} <span className="badge">{info.stage}</span>
             </h2>
             <dl>
-                <dt>Kitchen</dt>
-                <dd>{kitchenText(info)}</dd>
+                {restaurantId && <><dt>Restaurant</dt><dd>{placeLabel(restaurantId)}</dd></>}
+                {customerId && <><dt>Customer</dt><dd>{placeLabel(customerId)}</dd></>}
+                <dt>Preparation</dt>
+                <dd>{kitchenText(info, secondsPerTick)}</dd>
                 <dt>Driver</dt>
-                <dd>{info.driverId ?? "none yet"}</dd>
+                <dd>{info.driverId ? placeLabel(info.driverId) : "none yet"}</dd>
                 {info.predictedReadyAt !== null && (
                     <>
                         <dt>Predicted ready</dt>
@@ -61,13 +65,13 @@ export function OrderPanel({ info }: Props) {
             </ol>
             {times.some(([, value]) => value !== null) && (
                 <>
-                    <h3>How long (ticks)</h3>
+                    <h3>Time breakdown</h3>
                     <dl>
                         {times.map(([label, value]) =>
                             value === null ? null : (
                                 <div key={label} className="row">
                                     <dt>{label}</dt>
-                                    <dd>{value}</dd>
+                                    <dd>{formatDuration(value, secondsPerTick)}</dd>
                                 </div>
                             )
                         )}

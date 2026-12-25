@@ -20,3 +20,21 @@ export function restaurantsToShow(state: SimulationState): Order[] {
 export function customersToShow(state: SimulationState): Order[] {
     return visibleOrders(state);
 }
+
+// Locations are independent of orders, so an unused restaurant remains selectable.
+export function mapPlaces(state: SimulationState, all = false) {
+    const active = visibleOrders(state);
+    const restaurants = state.restaurants?.map(r => ({
+        id: r.id, location: r.location,
+        ready: active.some(o => o.restaurantId === r.id && showsRestaurant(o) &&
+            (o.readyAt === undefined || o.readyAt <= state.time))
+    })) ?? restaurantsToShow(state).map(o => ({
+        id: o.id, location: o.pickup, ready: o.readyAt === undefined || o.readyAt <= state.time
+    }));
+    const customers = state.customers?.filter(c => all || active.some(o => o.customerId === c.id)).map(c => ({
+        id: c.id, location: c.location, delivering: active.some(o => o.customerId === c.id && o.status === "picked_up")
+    })) ?? customersToShow(state).map(o => ({
+        id: o.id, location: o.dropoff, delivering: o.status === "picked_up"
+    }));
+    return { restaurants, customers };
+}

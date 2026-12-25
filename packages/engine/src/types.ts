@@ -27,12 +27,18 @@ export type Order = {
     readyAt?: number;
     predictedReadyAt?: number;
     arrivedAtPickupAt?: number;
+    restaurantId?: string;
+    customerId?: string;
 };
 
+export type ScenarioPlace = { id: string; location: Point };
 export type SimulationState = {
     time: number;
     drivers: Driver[];
     orders: Order[];
     // When present, drivers travel along these roads instead of in straight lines.
     network?: RoadNetwork;
+    // Persistent scenario locations, independent of the orders using them.
+    restaurants?: ScenarioPlace[];
+    customers?: ScenarioPlace[];
 };

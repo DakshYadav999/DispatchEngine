@@ -1,108 +1,186 @@
-import { useEffect, useRef, useState } from "react";
-import type { CSSProperties, MouseEvent } from "react";
-import type { RoadNetwork, SimulationState, WaterShape } from "@dispatchlab/engine";
-import { drawState, type Backdrop } from "./drawState";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import type { Point, PlaceKind, RoadNetwork, SimulationState, WaterShape } from "@dispatchlab/engine";
+import { drawMap, drawState, type Backdrop } from "./drawState";
 import type { GeoSetup } from "./geo";
 import { entityAtPoint } from "./hitTest";
 import { MapBackdrop } from "./MapBackdrop";
+import { cameraView, fitCamera, panCamera, zoomCamera, type CameraPosition, type MapMode } from "./mapInteraction";
+import { motionPaths, renderMotion, tickFraction, type PlaybackClock } from "./renderMotion";
 import { sameEntity, selectionOf, type Entity, type Selection } from "./selection";
-import { SYNTHETIC_VIEWPORT, cameraGeoBounds, type Viewport } from "./viewport";
+import type { ServiceBounds } from "./serviceArea";
+import { SYNTHETIC_VIEWPORT, cameraGeoBounds, toCanvasX, toCanvasY, toWorldX, toWorldY, type Viewport } from "./viewport";
 
 type Props = {
-    state: SimulationState | undefined;
-    title: string;
-    selection: Selection | null;
-    onSelect: (selection: Selection | null) => void;
-    backdrop: Backdrop;
-    geo: GeoSetup;
-    network?: RoadNetwork | null;
-    water?: readonly WaterShape[];
-    viewport?: Viewport;
-    mapAvailable?: boolean;
-    onMapUnavailable?: () => void;
+    state: SimulationState | undefined; nextState?: SimulationState | undefined;
+    playing: boolean; clock: RefObject<PlaybackClock | null>; tick: number; title: string; selection: Selection | null;
+    onSelect: (selection: Selection | null) => void; backdrop: Backdrop; geo: GeoSetup;
+    network?: RoadNetwork | null; water?: readonly WaterShape[]; viewport?: Viewport;
+    mapAvailable?: boolean; mode: MapMode; zone?: ServiceBounds;
+    onPlace?: (point: Point) => void; onCancel: () => void; onMapUnavailable?: () => void;
+    customEditing?: boolean; showAllPlaces?: boolean;
+    onCustomMove?: (kind: PlaceKind, id: string, point: Point) => void;
+    resolvePlace?: (point: Point) => Point | null;
 };
-
 const ignore = (): void => {};
 
-export function Replay({
-    state,
-    title,
-    selection,
-    onSelect,
-    backdrop,
-    network,
-    water,
-    viewport,
-    mapAvailable = true,
-    onMapUnavailable
-}: Props) {
-    const ref = useRef<HTMLCanvasElement | null>(null);
+export function Replay({ state, nextState, playing, clock, tick, title, selection, onSelect, backdrop, network,
+    water, viewport, mapAvailable = true, mode, zone, onPlace, onCancel, onMapUnavailable,
+    customEditing = false, showAllPlaces = false, onCustomMove, resolvePlace }: Props) {
+    const stack = useRef<HTMLDivElement>(null);
+    const baseCanvas = useRef<HTMLCanvasElement>(null);
+    const canvas = useRef<HTMLCanvasElement>(null);
+    const pointer = useRef<{ x: number; y: number; lastX: number; lastY: number; moved: boolean; drag: Entity | null } | null>(null);
+    const [dragPreview, setDragPreview] = useState<Point | null>(null);
+    const [placePreview, setPlacePreview] = useState<Point | null>(null);
+    const [size, setSize] = useState({ width: 1000, height: 625 });
+    const base = viewport ?? SYNTHETIC_VIEWPORT;
+    const [stored, setStored] = useState<{ base: Viewport; camera: CameraPosition } | null>(null);
+    const camera = stored?.base === base ? stored.camera :
+        { ...base.camera, width: base.canvasWidth / base.scale };
+    const vp = useMemo(() => cameraView(base, camera, size.width, size.height),
+        [base, camera.x, camera.y, camera.width, size.width, size.height]);
+    const bounds = useMemo(() => vp.geo ? cameraGeoBounds(vp) : undefined, [vp]);
     const [hover, setHover] = useState<Entity | null>(null);
-    const vp = viewport ?? SYNTHETIC_VIEWPORT;
-
-    // Draw at device resolution so the picture stays sharp on high-DPI screens.
+    const [fraction, setFraction] = useState(0);
+    const paths = useMemo(() => state && nextState ? motionPaths(state, nextState) : [], [state, nextState]);
+    const rendered = useMemo(() => state && fraction > 0 ? renderMotion(state, paths, fraction) : state,
+        [state, paths, fraction]);
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const pixelWidth = Math.round(vp.canvasWidth * dpr);
-    const pixelHeight = Math.round(vp.canvasHeight * dpr);
+    const w = Math.round(size.width * dpr), h = Math.round(size.height * dpr);
 
     useEffect(() => {
-        const canvas = ref.current;
-        if (canvas === null || state === undefined) return;
-        const ctx = canvas.getContext("2d");
-        if (ctx === null) return;
-        ctx.setTransform(pixelWidth / vp.canvasWidth, 0, 0, pixelHeight / vp.canvasHeight, 0, 0);
-        drawState(ctx, state, { backdrop, network: network ?? null, water: water ?? [], viewport: vp, worldTiles: mapAvailable && vp.geo !== undefined, selection, hover });
-    }, [state, selection, hover, pixelWidth, pixelHeight, backdrop, network, water, vp, mapAvailable]);
+        const el = stack.current;
+        if (!el) return;
+        const measure = () => {
+            const r = el.getBoundingClientRect();
+            if (r.width && r.height) setSize({ width: Math.round(r.width), height: Math.round(r.height) });
+        };
+        const observer = new ResizeObserver(measure);
+        observer.observe(el); measure();
+        return () => observer.disconnect();
+    }, []);
+    useEffect(() => {
+        setFraction(clock.current ? tickFraction(clock.current, tick, performance.now()) : 0);
+        if (!playing || !nextState) return;
+        let frame = 0;
+        const animate = (now: number) => {
+            const t = clock.current ? tickFraction(clock.current, tick, now) : 0;
+            setFraction(t);
+            frame = requestAnimationFrame(animate);
+        };
+        frame = requestAnimationFrame(animate);
+        return () => cancelAnimationFrame(frame);
+    }, [state, nextState, playing, clock, tick]);
+    useEffect(() => {
+        const ctx = baseCanvas.current?.getContext("2d");
+        if (!ctx) return;
+        ctx.setTransform(w / size.width, 0, 0, h / size.height, 0, 0);
+        drawMap(ctx, { backdrop, network: network ?? null, water: water ?? [], viewport: vp,
+            worldTiles: mapAvailable && vp.geo !== undefined, ...(zone ? { zone } : {}) });
+    }, [w, h, size, backdrop, network, water, vp, mapAvailable, zone]);
+    useEffect(() => {
+        const ctx = canvas.current?.getContext("2d");
+        if (!ctx) return;
+        ctx.setTransform(w / size.width, 0, 0, h / size.height, 0, 0);
+        ctx.clearRect(0, 0, size.width, size.height);
+        if (rendered) drawState(ctx, rendered, { viewport: vp, selection, hover, skipBase: true,
+            allPlaces: showAllPlaces,
+            motionDriverIds: new Set(playing || fraction > 0 ? paths.map(p => p.id) : []) });
+        const preview = dragPreview ?? placePreview;
+        if (preview) {
+            ctx.save(); ctx.strokeStyle = "#f0b264"; ctx.lineWidth = 3; ctx.setLineDash([4, 3]);
+            ctx.beginPath(); ctx.arc(toCanvasX(vp, preview.x), toCanvasY(vp, preview.y), 16, 0, Math.PI * 2);
+            ctx.stroke(); ctx.restore();
+        }
+    }, [rendered, vp, w, h, size, selection, hover, playing, fraction, paths, showAllPlaces, dragPreview, placePreview]);
 
-    // CSS resizes the canvas, so convert screen pixels to the logical drawing coordinates.
-    function entityAt(e: MouseEvent<HTMLCanvasElement>): Entity | null {
-        const canvas = ref.current;
-        if (canvas === null || state === undefined) return null;
-        const rect = canvas.getBoundingClientRect();
-        const x = ((e.clientX - rect.left) * vp.canvasWidth) / rect.width;
-        const y = ((e.clientY - rect.top) * vp.canvasHeight) / rect.height;
-        return entityAtPoint(state, x, y, vp);
+    useEffect(() => { setPlacePreview(null); }, [mode.kind]);
+
+    function update(c: CameraPosition) { setStored({ base, camera: c }); }
+    const fit = () => fitCamera(base, size.width, size.height, zone);
+    function zoom(factor: number, x = size.width / 2, y = size.height / 2) {
+        update(zoomCamera(vp, x, y, factor, base.camera.width / 12, Math.max(fit().width, base.camera.width) * 1.5));
     }
+    useEffect(() => {
+        const el = canvas.current;
+        if (!el) return;
+        const wheel = (e: WheelEvent) => {
+            if (mode.kind !== "navigate") return;
+            e.preventDefault();
+            const r = el.getBoundingClientRect();
+            const delta = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+            update(zoomCamera(vp, e.clientX - r.left, e.clientY - r.top, Math.exp(-Math.max(-150, Math.min(150, delta)) * .002),
+                base.camera.width / 12, Math.max(fitCamera(base, size.width, size.height, zone).width, base.camera.width) * 1.5));
+        };
+        el.addEventListener("wheel", wheel, { passive: false });
+        return () => el.removeEventListener("wheel", wheel);
+    }, [vp, base, size, mode.kind, zone]);
+    function local(e: { clientX: number; clientY: number }) {
+        const r = canvas.current!.getBoundingClientRect();
+        return { x: (e.clientX - r.left) * size.width / r.width, y: (e.clientY - r.top) * size.height / r.height };
+    }
+    function hit(x: number, y: number) { return rendered ? entityAtPoint(rendered, x, y, vp, showAllPlaces) : null; }
 
-    const shape = { "--ar": vp.canvasWidth / vp.canvasHeight } as CSSProperties;
-
-    return (
-        <figure className="replay">
-            <figcaption>{title}</figcaption>
-            <div className="canvas-box" style={shape}>
-                <div className="canvas-stack" style={shape}>
-                    {(backdrop === "map" || backdrop === "world") && mapAvailable && vp.geo !== undefined && (
-                        <MapBackdrop bounds={cameraGeoBounds(vp)} onUnavailable={onMapUnavailable ?? ignore} />
-                    )}
-                    <canvas
-                        ref={ref}
-                        className={hover === null ? undefined : "hovering"}
-                        width={pixelWidth}
-                        height={pixelHeight}
-                        role="img"
-                        aria-label={`${title}: simulation map. Click a scooter, a restaurant or a home to inspect it.`}
-                        onMouseMove={(e) => {
-                            const found = entityAt(e);
-                            setHover((previous) => (sameEntity(previous, found) ? previous : found));
-                        }}
-                        onMouseLeave={() => setHover(null)}
-                        onClick={(e) => {
-                            const found = entityAt(e);
-                            onSelect(found === null ? null : selectionOf(found));
-                        }}
-                    />
-                    {(backdrop === "map" || backdrop === "world") && (
-                        <a
-                            className="map-credit"
-                            href="https://www.openstreetmap.org/copyright"
-                            target="_blank"
-                            rel="noreferrer"
-                        >
-                            © OpenStreetMap contributors
-                        </a>
-                    )}
-                </div>
+    return <figure className="replay">
+        <figcaption>{title}</figcaption>
+        <div className="canvas-box"><div className="canvas-stack" ref={stack}>
+            {(backdrop === "map" || backdrop === "world") && mapAvailable && bounds &&
+                <MapBackdrop bounds={bounds} onUnavailable={onMapUnavailable ?? ignore} />}
+            <canvas ref={baseCanvas} className="map-base" width={w} height={h} aria-hidden="true" />
+            <canvas ref={canvas} className={"map-input " + (mode.kind !== "navigate" ? "editing" : hover ? "hovering" : "")}
+                width={w} height={h} role="img" aria-label={title + ": interactive simulation map"}
+                onPointerDown={e => {
+                    if (e.button !== 0) return;
+                    const p = local(e);
+                    pointer.current = { x: p.x, y: p.y, lastX: p.x, lastY: p.y, moved: false,
+                        drag: customEditing && mode.kind === "navigate" ? hit(p.x, p.y) : null };
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                }}
+                onPointerMove={e => {
+                    const p = local(e), d = pointer.current;
+                    if (d && Math.hypot(p.x - d.x, p.y - d.y) > 5) d.moved = true;
+                    if (mode.kind === "place") {
+                        setPlacePreview(resolvePlace?.({ x: toWorldX(vp, p.x), y: toWorldY(vp, p.y) }) ?? null);
+                    }
+                    if (d?.drag && d.moved) {
+                        const point = { x: toWorldX(vp, p.x), y: toWorldY(vp, p.y) };
+                        setDragPreview(resolvePlace ? resolvePlace(point) : point);
+                    } else if (d && mode.kind === "navigate") {
+                        if (d.moved) { update(panCamera(vp, p.x - d.lastX, p.y - d.lastY)); d.lastX = p.x; d.lastY = p.y; }
+                    } else if (mode.kind === "navigate") {
+                        const found = hit(p.x, p.y); setHover(old => sameEntity(old, found) ? old : found);
+                    }
+                }}
+                onPointerUp={e => {
+                    const d = pointer.current; pointer.current = null;
+                    setDragPreview(null);
+                    if (d?.drag && d.moved) {
+                        const p = local(e);
+                        onCustomMove?.(d.drag.kind, d.drag.id, { x: toWorldX(vp, p.x), y: toWorldY(vp, p.y) });
+                        return;
+                    }
+                    if (!d || d.moved) return;
+                    const p = local(e);
+                    if (Math.hypot(p.x - d.x, p.y - d.y) > 5) return;
+                    if (mode.kind !== "navigate") onPlace?.({ x: toWorldX(vp, p.x), y: toWorldY(vp, p.y) });
+                    else {
+                        const found = hit(p.x, p.y);
+                        onSelect(found ? selectionOf(found, !!state?.restaurants) : null);
+                    }
+                }}
+                onPointerCancel={() => { pointer.current = null; setDragPreview(null); }}
+                onPointerLeave={() => { setHover(null); setPlacePreview(null); }}
+            />
+            <div className="map-tools" aria-label="Map navigation">
+                <button title="Zoom in" disabled={mode.kind !== "navigate"} onClick={() => zoom(1.5)}>+</button>
+                <button title="Zoom out" disabled={mode.kind !== "navigate"} onClick={() => zoom(1 / 1.5)}>−</button>
+                <button title="Fit service area" disabled={mode.kind !== "navigate"} onClick={() => update(fit())}>Fit</button>
             </div>
-        </figure>
-    );
+            {mode.kind !== "navigate" && <div className="mode-indicator" role="status">
+                {mode.kind === "place" ? "Place " + mode.tool : "Editing"} <button onClick={onCancel}>Cancel</button>
+            </div>}
+            {(backdrop === "map" || backdrop === "world") && <a className="map-credit"
+                href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>}
+        </div></div>
+    </figure>;
 }

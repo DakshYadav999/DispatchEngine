@@ -1,8 +1,10 @@
+import { formatDuration } from "./displayUnits";
 import type { DriverInfo } from "./driverView";
+import { placeLabel } from "./orderPlacement";
 
-type Props = { info: DriverInfo | null };
+type Props = { info: DriverInfo | null; secondsPerTick?: number };
 
-export function DriverPanel({ info }: Props) {
+export function DriverPanel({ info, secondsPerTick }: Props) {
     if (info === null) {
         return (
             <section className="panel">
@@ -14,27 +16,27 @@ export function DriverPanel({ info }: Props) {
     return (
         <section className="panel">
             <h2>
-                {info.id} <span className="badge">{info.phase}</span>
+                {placeLabel(info.id)} <span className="badge">{info.phase}</span>
             </h2>
             <dl>
                 <dt>Current order</dt>
-                <dd>{info.orderId ?? "none"}</dd>
+                <dd>{info.orderId ? placeLabel(info.orderId) : "none"}</dd>
                 {info.etaTicks !== null && info.phase !== "waiting at restaurant" && (
                     <>
-                        <dt>Straight-line ETA (ticks)</dt>
-                        <dd>{info.etaTicks}</dd>
+                        <dt>Travel ETA</dt>
+                        <dd>{formatDuration(info.etaTicks, secondsPerTick)}</dd>
                     </>
                 )}
                 {info.foodReadyIn !== null && (
                     <>
-                        <dt>Food ready in (ticks)</dt>
-                        <dd>{info.foodReadyIn}</dd>
+                        <dt>Food ready in</dt>
+                        <dd>{formatDuration(info.foodReadyIn, secondsPerTick)}</dd>
                     </>
                 )}
                 {info.idleFor !== null && (
                     <>
-                        <dt>Idle for (ticks)</dt>
-                        <dd>{info.idleFor}</dd>
+                        <dt>Idle for</dt>
+                        <dd>{formatDuration(info.idleFor, secondsPerTick)}</dd>
                     </>
                 )}
                 <dt>Deliveries done</dt>

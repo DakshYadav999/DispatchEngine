@@ -1,3 +1,4 @@
+import { formatSeconds } from "./displayUnits";
 import type { Metrics } from "@dispatchlab/engine";
 
 export type MetricCard = {
@@ -30,23 +31,27 @@ const SPECS: Spec[] = [
     { id: "fairness", label: "Driver fairness (Jain, 0 to 1)", pick: (m) => m.driverFairness, format: (v) => v.toFixed(2), lowerIsBetter: false, deltaScale: 1, deltaDecimals: 2, deltaSuffix: "" }
 ];
 
-export function buildCards(selected: Metrics, baseline: Metrics | null): MetricCard[] {
+export function buildCards(selected: Metrics, baseline: Metrics | null, secondsPerTick?: number): MetricCard[] {
     return SPECS.map((spec) => {
         const value = spec.pick(selected);
         const base = baseline === null ? null : spec.pick(baseline);
+        const duration = ["delivery", "p95", "driverWait", "foodWait"].includes(spec.id);
         const card: MetricCard = {
             id: spec.id,
-            label: spec.label,
-            value: value === null ? "n/a" : spec.format(value),
+            label: ({ delivery: "Average delivery", p95: "95% delivered within", driverWait: "Driver waiting", foodWait: "Food waiting", completion: "Orders delivered", fairness: "Workload balance" } as Record<string, string>)[spec.id] ?? spec.label,
+            value: value === null ? "n/a" : duration && secondsPerTick !== undefined ? formatSeconds(value * secondsPerTick) : spec.format(value) + (duration ? " ticks" : ""),
             delta: null,
             better: null
         };
         if (value !== null && base !== null) {
             const d = (value - base) * spec.deltaScale;
             const text = d.toFixed(spec.deltaDecimals);
-            if (Number(text) === 0) {
+            if (duration && secondsPerTick !== undefined && Math.round(Math.abs(d) * secondsPerTick) > 0) {
+                card.delta = (d > 0 ? "+" : "-") + formatSeconds(Math.abs(d) * secondsPerTick);
+                card.better = spec.lowerIsBetter ? d < 0 : d > 0;
+            } else if (Number(text) === 0 || (duration && secondsPerTick !== undefined)) {
                 // nothing visible changed at the displayed precision
-                card.delta = (0).toFixed(spec.deltaDecimals) + spec.deltaSuffix;
+                card.delta = duration && secondsPerTick !== undefined ? "0 sec" : (0).toFixed(spec.deltaDecimals) + spec.deltaSuffix;
             } else {
                 card.delta = (d > 0 ? "+" : "") + text + spec.deltaSuffix;
                 card.better = spec.lowerIsBetter ? d < 0 : d > 0;
