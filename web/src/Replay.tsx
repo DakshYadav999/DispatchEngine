@@ -4,6 +4,7 @@ import { drawMap, drawState, type Backdrop } from "./drawState";
 import type { GeoSetup } from "./geo";
 import { entityAtPoint } from "./hitTest";
 import { MapBackdrop } from "./MapBackdrop";
+import { MapEntityTooltip } from "./MapEntityTooltip";
 import { cameraView, fitCamera, panCamera, zoomCamera, type CameraPosition, type MapMode } from "./mapInteraction";
 import { motionPaths, renderMotion, tickFraction, type PlaybackClock } from "./renderMotion";
 import { sameEntity, selectionOf, type Entity, type Selection } from "./selection";
@@ -18,6 +19,7 @@ type Props = {
     mapAvailable?: boolean; mode: MapMode; zone?: ServiceBounds;
     onPlace?: (point: Point) => void; onCancel: () => void; onMapUnavailable?: () => void;
     customEditing?: boolean; showAllPlaces?: boolean;
+    driverSpeed?: number; secondsPerTick?: number;
     onCustomMove?: (kind: PlaceKind, id: string, point: Point) => void;
     resolvePlace?: (point: Point) => Point | null;
 };
@@ -25,7 +27,7 @@ const ignore = (): void => {};
 
 export function Replay({ state, nextState, playing, clock, tick, title, selection, onSelect, backdrop, network,
     water, viewport, mapAvailable = true, mode, zone, onPlace, onCancel, onMapUnavailable,
-    customEditing = false, showAllPlaces = false, onCustomMove, resolvePlace }: Props) {
+    customEditing = false, showAllPlaces = false, onCustomMove, resolvePlace, driverSpeed = 1, secondsPerTick }: Props) {
     const stack = useRef<HTMLDivElement>(null);
     const baseCanvas = useRef<HTMLCanvasElement>(null);
     const canvas = useRef<HTMLCanvasElement>(null);
@@ -41,6 +43,19 @@ export function Replay({ state, nextState, playing, clock, tick, title, selectio
         [base, camera.x, camera.y, camera.width, size.width, size.height]);
     const bounds = useMemo(() => vp.geo ? cameraGeoBounds(vp) : undefined, [vp]);
     const [hover, setHover] = useState<Entity | null>(null);
+    const [hoverAnchor, setHoverAnchor] = useState<{ x: number; y: number } | null>(null);
+    const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    function holdHover() {
+        if (hoverTimer.current !== null) clearTimeout(hoverTimer.current);
+        hoverTimer.current = null;
+    }
+    function releaseHover() {
+        if (hoverTimer.current !== null) return;
+        hoverTimer.current = setTimeout(() => {
+            setHover(null); setHoverAnchor(null); hoverTimer.current = null;
+        }, 250);
+    }
+    useEffect(() => () => { if (hoverTimer.current !== null) clearTimeout(hoverTimer.current); }, []);
     const [fraction, setFraction] = useState(0);
     const paths = useMemo(() => state && nextState ? motionPaths(state, nextState) : [], [state, nextState]);
     const rendered = useMemo(() => state && fraction > 0 ? renderMotion(state, paths, fraction) : state,
@@ -131,6 +146,7 @@ export function Replay({ state, nextState, playing, clock, tick, title, selectio
                 width={w} height={h} role="img" aria-label={title + ": interactive simulation map"}
                 onPointerDown={e => {
                     if (e.button !== 0) return;
+                    holdHover(); setHover(null); setHoverAnchor(null);
                     const p = local(e);
                     pointer.current = { x: p.x, y: p.y, lastX: p.x, lastY: p.y, moved: false,
                         drag: customEditing && mode.kind === "navigate" ? hit(p.x, p.y) : null };
@@ -148,7 +164,13 @@ export function Replay({ state, nextState, playing, clock, tick, title, selectio
                     } else if (d && mode.kind === "navigate") {
                         if (d.moved) { update(panCamera(vp, p.x - d.lastX, p.y - d.lastY)); d.lastX = p.x; d.lastY = p.y; }
                     } else if (mode.kind === "navigate") {
-                        const found = hit(p.x, p.y); setHover(old => sameEntity(old, found) ? old : found);
+                        const found = hit(p.x, p.y);
+                        if (found) {
+                            holdHover();
+                            if (!sameEntity(hover, found)) {
+                                setHover(found); setHoverAnchor({ x: e.clientX, y: e.clientY });
+                            }
+                        } else releaseHover();
                     }
                 }}
                 onPointerUp={e => {
@@ -169,7 +191,7 @@ export function Replay({ state, nextState, playing, clock, tick, title, selectio
                     }
                 }}
                 onPointerCancel={() => { pointer.current = null; setDragPreview(null); }}
-                onPointerLeave={() => { setHover(null); setPlacePreview(null); }}
+                onPointerLeave={() => { releaseHover(); setPlacePreview(null); }}
             />
             <div className="map-tools" aria-label="Map navigation">
                 <button title="Zoom in" disabled={mode.kind !== "navigate"} onClick={() => zoom(1.5)}>+</button>
@@ -182,5 +204,16 @@ export function Replay({ state, nextState, playing, clock, tick, title, selectio
             {(backdrop === "map" || backdrop === "world") && <a className="map-credit"
                 href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>}
         </div></div>
+        {hover && hoverAnchor && state && mode.kind === "navigate" && <MapEntityTooltip
+            entity={hover} state={state} position={hoverAnchor} driverSpeed={driverSpeed}
+            {...(secondsPerTick === undefined ? {} : { secondsPerTick })}
+            onSelectRestaurant={id => {
+                onSelect(state.restaurants ? { kind: "restaurant", id } : { kind: "order", id });
+                holdHover(); setHover(null); setHoverAnchor(null);
+            }}
+            onHold={holdHover} onRelease={releaseHover} onSelect={() => {
+                onSelect(selectionOf(hover, !!state.restaurants));
+                holdHover(); setHover(null); setHoverAnchor(null);
+            }} />}
     </figure>;
 }

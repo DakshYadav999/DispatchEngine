@@ -2,6 +2,13 @@ import type { SimulationState } from "@dispatchlab/engine";
 import type { Entity } from "./selection";
 import { SYNTHETIC_VIEWPORT, toCanvasX, toCanvasY, type Viewport } from "./viewport";
 import { mapPlaces } from "./visibility";
+import type { Point } from "@dispatchlab/engine";
+
+export function entityPosition(state: SimulationState, entity: Entity): Point | null {
+    if (entity.kind === "driver") return state.drivers.find(d => d.id === entity.id)?.location ?? null;
+    const places = mapPlaces(state, true);
+    return (entity.kind === "restaurant" ? places.restaurants : places.customers).find(p => p.id === entity.id)?.location ?? null;
+}
 
 export function customerAtPoint(state: SimulationState, x: number, y: number, vp: Viewport): string | null {
     let best: string | null = null;

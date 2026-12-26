@@ -35,7 +35,7 @@ const COLORS = {
     water: "#365d75",
     waterFill: "#223b4c",
     waterText: "#7798ae",
-    route: "#52d9ff",
+    route: "#ac9bf2",
     area: "rgba(224, 160, 48, 0.45)",
     idle: "#6b8299",
     busy: "#90b2cb",
@@ -46,7 +46,7 @@ const COLORS = {
     muted: "#8b98a7",
     glyph: "#f1f5f9",
     outline: "#17212a",
-    focus: "#f8fafc"
+    focus: "#ffe0a3"
 };
 
 // The part of the test world the whole canvas covers, padding included.

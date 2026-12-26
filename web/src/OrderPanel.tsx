@@ -1,8 +1,10 @@
 import { formatDuration } from "./displayUnits";
 import type { OrderInfo } from "./orderView";
 import { placeLabel } from "./orderPlacement";
+import { preparationLabel, type KitchenOrder } from "./kitchenView";
 
-type Props = { info: OrderInfo | null; secondsPerTick?: number; restaurantId?: string; customerId?: string };
+type Props = { info: OrderInfo | null; secondsPerTick?: number; restaurantId?: string; customerId?: string;
+    kitchen?: KitchenOrder; route?: { target: string; distance: number } | null; distanceUnit?: string };
 
 function kitchenText(info: OrderInfo, secondsPerTick?: number): string {
     if (info.kitchen === "none") return "no prep time modelled";
@@ -12,7 +14,7 @@ function kitchenText(info: OrderInfo, secondsPerTick?: number): string {
         : "ready";
 }
 
-export function OrderPanel({ info, secondsPerTick, restaurantId, customerId }: Props) {
+export function OrderPanel({ info, secondsPerTick, restaurantId, customerId, kitchen, route, distanceUnit }: Props) {
     if (info === null) {
         return (
             <section className="panel">
@@ -38,9 +40,12 @@ export function OrderPanel({ info, secondsPerTick, restaurantId, customerId }: P
                 {restaurantId && <><dt>Restaurant</dt><dd>{placeLabel(restaurantId)}</dd></>}
                 {customerId && <><dt>Customer</dt><dd>{placeLabel(customerId)}</dd></>}
                 <dt>Preparation</dt>
-                <dd>{kitchenText(info, secondsPerTick)}</dd>
+                <dd>{kitchen ? preparationLabel(kitchen) + (kitchen.remaining === null ? "" :
+                    " · " + formatDuration(kitchen.remaining, secondsPerTick) + " left") : kitchenText(info, secondsPerTick)}</dd>
+                {kitchen?.driverWaiting && <><dt>Driver at kitchen</dt><dd>{kitchen.preparation === "preparing" ? "Waiting for food" : "Awaiting pickup"}</dd></>}
                 <dt>Driver</dt>
                 <dd>{info.driverId ? placeLabel(info.driverId) : "none yet"}</dd>
+                {route && <><dt>Route to {route.target.toLowerCase()}</dt><dd>{Math.round(route.distance)} {distanceUnit}</dd></>}
                 {info.predictedReadyAt !== null && (
                     <>
                         <dt>Predicted ready</dt>

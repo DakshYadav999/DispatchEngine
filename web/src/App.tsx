@@ -7,7 +7,7 @@ import {
     generateRoadNetwork,
     generateScenario,
     orderCountForLoad,
-    runSimulation,
+    runSimulation, withScenarioPlaces,
     strategyRegistry,
     type LoadedWorld,
     type RoadNetwork,
@@ -18,6 +18,9 @@ import { ActivityPanel } from "./ActivityPanel";
 import { DriverPanel } from "./DriverPanel";
 import { MetricsPanel } from "./MetricsPanel";
 import { OrderPanel } from "./OrderPanel";
+import { RestaurantPanel } from "./RestaurantPanel";
+import { kitchenOrder, waitingDriverRestaurant } from "./kitchenView";
+import { orderRouteSummary } from "./orderView";
 import { Replay } from "./Replay";
 import { MapLegend } from "./MapLegend";
 import { MapTooltip } from "./MapTooltip";
@@ -81,7 +84,7 @@ function simulate(seed: number, load: number, strategyId: string, source: Source
         prep: PREP,
         ...(network === null ? {} : { network })
     });
-    return runSimulation(initial, { maxTicks: MAX_TICKS, strategy: info.strategy });
+    return runSimulation(withScenarioPlaces(initial), { maxTicks: MAX_TICKS, strategy: info.strategy });
 }
 
 export function App() {
@@ -207,6 +210,8 @@ export function App() {
         selectedFrame !== undefined && selection?.kind === "driver"
             ? describeDriver(selectedFrame, selection.id, driverSpeed)
             : null;
+    const waitingRestaurant = selectedFrame && selection?.kind === "driver"
+        ? waitingDriverRestaurant(selectedFrame, selection.id) : null;
     const orderInfo =
         selectedFrame !== undefined && selection?.kind === "order"
             ? describeOrder(selectedFrame, selection.id)
@@ -286,6 +291,8 @@ export function App() {
         water: world?.water ?? [],
         ...(world ? { zone: serviceBounds(world) } : {}),
         viewport,
+        driverSpeed,
+        ...(world ? { secondsPerTick: WORLD_SECONDS_PER_TICK } : {}),
         mapAvailable: !mapFailed,
         onMapUnavailable: () => setMapFailed(true)
     };
@@ -463,13 +470,28 @@ export function App() {
                             <p className="muted">Click a scooter, a restaurant or a home on the map.</p>
                         </section>
                     ) : selection.kind === "driver" ? (
-                        <DriverPanel info={driverInfo} {...(world === null ? {} : { secondsPerTick: WORLD_SECONDS_PER_TICK })} />
-                    ) : selection.kind === "restaurant" || selection.kind === "customer" ? (
+                        <DriverPanel info={driverInfo} {...(world === null ? {} : { secondsPerTick: WORLD_SECONDS_PER_TICK })}
+                            {...(waitingRestaurant ? { restaurantId: waitingRestaurant } : {})}
+                            onOpenRestaurant={id => setSelection(selectedFrame?.restaurants
+                                ? { kind: "restaurant", id } : { kind: "order", id })} />
+                    ) : selection.kind === "restaurant" && selectedFrame ? (
+                        <RestaurantPanel state={selectedFrame} id={selection.id}
+                            {...(world ? { secondsPerTick: WORLD_SECONDS_PER_TICK } : {})}
+                            onSelectOrder={id => setSelection({ kind: "order", id })} />
+                    ) : selection.kind === "customer" ? (
                         <section className="panel"><h2>{placeLabel(selection.id)}</h2>
-                            <p className="muted">{selection.kind === "restaurant" ? "Persistent restaurant location" : "Customer delivery destination"}</p>
+                            <p className="muted">Customer delivery destination</p>
+                            {selectedFrame?.orders.filter(o => o.customerId === selection.id && o.createdAt <= selectedFrame.time)
+                                .map(o => <button className="text-button" key={o.id}
+                                    onClick={() => setSelection({ kind: "order", id: o.id })}>{placeLabel(o.id)}</button>)}
                         </section>
                     ) : (
                         <><OrderPanel info={orderInfo} {...(world === null ? {} : { secondsPerTick: WORLD_SECONDS_PER_TICK })}
+                            {...(inspectedOrder && selectedFrame ? {
+                                kitchen: kitchenOrder(inspectedOrder, selectedFrame.time),
+                                route: orderRouteSummary(selectedFrame, inspectedOrder.id),
+                                distanceUnit: world ? "m" : "units"
+                            } : {})}
                             {...(inspectedOrder?.restaurantId ? { restaurantId: inspectedOrder.restaurantId } : {})}
                             {...(inspectedOrder?.customerId ? { customerId: inspectedOrder.customerId } : {})} />
 </>
@@ -485,6 +507,7 @@ export function App() {
             </main>
 
             <footer className="timeline">
+                <div className="timeline-controls">
                 <div className="buttons">
                     <button disabled={placing || customEditing}
                         onClick={() => {
@@ -535,6 +558,7 @@ export function App() {
                 <span className="readout">
                     tick {tick} / {lastTick}
                 </span>
+                </div>
                 {counts !== null && (
                     <div className="counts">
                         <span><b>{counts.waitingForDriver}</b> waiting for a driver</span>

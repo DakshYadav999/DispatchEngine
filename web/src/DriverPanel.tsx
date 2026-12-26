@@ -2,9 +2,9 @@ import { formatDuration } from "./displayUnits";
 import type { DriverInfo } from "./driverView";
 import { placeLabel } from "./orderPlacement";
 
-type Props = { info: DriverInfo | null; secondsPerTick?: number };
+type Props = { info: DriverInfo | null; secondsPerTick?: number; restaurantId?: string; onOpenRestaurant?: (id: string) => void };
 
-export function DriverPanel({ info, secondsPerTick }: Props) {
+export function DriverPanel({ info, secondsPerTick, restaurantId, onOpenRestaurant }: Props) {
     if (info === null) {
         return (
             <section className="panel">
@@ -46,6 +46,8 @@ export function DriverPanel({ info, secondsPerTick }: Props) {
                     {info.location.x.toFixed(1)}, {info.location.y.toFixed(1)}
                 </dd>
             </dl>
+            {restaurantId && onOpenRestaurant && <button className="text-button related-inspector"
+                onClick={() => onOpenRestaurant(restaurantId)}>Inspect {restaurantId.startsWith("restaurant-") ? placeLabel(restaurantId) : "restaurant"}</button>}
         </section>
     );
 }

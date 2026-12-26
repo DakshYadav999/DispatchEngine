@@ -1,4 +1,5 @@
-import type { SimulationState } from "@dispatchlab/engine";
+import { distance, networkDistance, type SimulationState } from "@dispatchlab/engine";
+import { kitchenOrder } from "./kitchenView";
 
 export type OrderStage =
     | "upcoming"
@@ -30,6 +31,20 @@ export type OrderInfo = {
 const difference = (a: number | undefined, b: number | undefined): number | null =>
     a === undefined || b === undefined ? null : a - b;
 
+export function orderRouteSummary(state: SimulationState, id: string): { target: string; distance: number } | null {
+    const order = state.orders.find(o => o.id === id);
+    if (!order || (order.status !== "assigned" && order.status !== "picked_up")) return null;
+    const driver = state.drivers.find(d => d.id === order.driverId);
+    if (!driver) return null;
+    const target = order.status === "assigned" ? order.pickup : order.dropoff;
+    let previous = driver.location;
+    let length = 0;
+    if (driver.route) {
+        for (const point of driver.route) { length += distance(previous, point); previous = point; }
+    } else length = state.network ? networkDistance(state.network, previous, target) : distance(previous, target);
+    return Number.isFinite(length) ? { target: order.status === "assigned" ? "Restaurant" : "Customer", distance: length } : null;
+}
+
 export function describeOrder(state: SimulationState, orderId: string): OrderInfo | null {
     const o = state.orders.find((x) => x.id === orderId);
     if (o === undefined) return null;
@@ -45,7 +60,8 @@ export function describeOrder(state: SimulationState, orderId: string): OrderInf
     } else stage = "waiting for a driver";
 
     const readyAt = o.readyAt ?? null;
-    const kitchen = readyAt === null ? "none" : readyAt <= time ? "ready" : "cooking";
+    const preparation = kitchenOrder(o, time);
+    const kitchen = readyAt === null ? "none" : preparation.preparation === "preparing" ? "cooking" : "ready";
 
     const lifecycle: LifecycleRow[] = [];
     if (o.createdAt <= time) lifecycle.push({ label: "Placed", tick: o.createdAt });
@@ -65,7 +81,7 @@ export function describeOrder(state: SimulationState, orderId: string): OrderInf
         driverId: o.driverId ?? null,
         predictedReadyAt: o.predictedReadyAt ?? null,
         readyAt,
-        readyIn: readyAt !== null && readyAt > time ? readyAt - time : null,
+        readyIn: preparation.remaining,
         readyFor:
             readyAt !== null && readyAt <= time && o.pickedUpAt === undefined ? time - readyAt : null,
         lifecycle,

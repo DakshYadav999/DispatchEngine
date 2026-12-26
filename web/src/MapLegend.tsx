@@ -2,7 +2,7 @@ import { MapTooltip } from "./MapTooltip";
 
 const items = [
     { id: "driver", label: "Driver", help: "Current driver location." },
-    { id: "restaurant", label: "Restaurant", help: "Pickup location. Filled markers indicate food is ready." },
+    { id: "restaurant", label: "Restaurant", help: "Pickup location. A filled marker indicates at least one order is ready." },
     { id: "customer", label: "Customer", help: "Destination for an active order." },
     { id: "route", label: "Route", help: "Remaining path for the driver's current leg." },
     { id: "delivered", label: "Delivered", help: "Completed orders appear in the order list and event feed." }

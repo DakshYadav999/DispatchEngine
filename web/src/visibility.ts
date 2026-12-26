@@ -24,15 +24,24 @@ export function customersToShow(state: SimulationState): Order[] {
 // Locations are independent of orders, so an unused restaurant remains selectable.
 export function mapPlaces(state: SimulationState, all = false) {
     const active = visibleOrders(state);
+    const readyRestaurants = new Set<string>();
+    const activeCustomers = new Set<string>();
+    const deliveringCustomers = new Set<string>();
+    for (const o of active) {
+        if (o.restaurantId && showsRestaurant(o) && (o.readyAt === undefined || o.readyAt <= state.time))
+            readyRestaurants.add(o.restaurantId);
+        if (o.customerId) {
+            activeCustomers.add(o.customerId);
+            if (o.status === "picked_up") deliveringCustomers.add(o.customerId);
+        }
+    }
     const restaurants = state.restaurants?.map(r => ({
-        id: r.id, location: r.location,
-        ready: active.some(o => o.restaurantId === r.id && showsRestaurant(o) &&
-            (o.readyAt === undefined || o.readyAt <= state.time))
+        id: r.id, location: r.location, ready: readyRestaurants.has(r.id)
     })) ?? restaurantsToShow(state).map(o => ({
         id: o.id, location: o.pickup, ready: o.readyAt === undefined || o.readyAt <= state.time
     }));
-    const customers = state.customers?.filter(c => all || active.some(o => o.customerId === c.id)).map(c => ({
-        id: c.id, location: c.location, delivering: active.some(o => o.customerId === c.id && o.status === "picked_up")
+    const customers = state.customers?.filter(c => all || activeCustomers.has(c.id)).map(c => ({
+        id: c.id, location: c.location, delivering: deliveringCustomers.has(c.id)
     })) ?? customersToShow(state).map(o => ({
         id: o.id, location: o.dropoff, delivering: o.status === "picked_up"
     }));
